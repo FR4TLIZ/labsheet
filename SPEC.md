@@ -22,7 +22,10 @@ polskie laboratoria), a słownik zawiera też nazwy angielskie. Ten plik SPEC.md
 3. Nie dodawaj funkcji spoza tego dokumentu. Pomysły zapisuj w `README.md` w sekcji "Plan dalszy".
 4. Prostota ponad architekturę. Jeden język (Python), jak najmniej zależności, jedno polecenie startu.
 5. Zero prawdziwych danych medycznych. Wszystkie dane są syntetyczne i generowane w M1.
-6. Zero sekretów w repo. Klucz API tylko w `.env` (w `.gitignore`), w repo `.env.example`.
+6. Zero sekretów w repo. Uwierzytelnianie zostawiamy domyślnemu mechanizmowi SDK `anthropic`:
+   lokalnie logowanie `ant auth login` (krótkotrwały token dla jednego workspace'u, bez klucza),
+   a dla osób uruchamiających demo alternatywnie zmienna `ANTHROPIC_API_KEY` (opisana w README
+   i w `.env.example` bez wartości). Kod nigdy nie wymaga klucza na sztywno i nigdy go nie loguje.
    Przed każdym commitem sprawdź, czy w diffie nie ma kluczy ani haseł.
 7. Model AI to tylko jeden z sygnałów. Każda wartość musi przejść walidację deterministyczną.
 8. Narzędzie nie interpretuje wyników medycznie i nie pisze nic do pacjenta. Tylko ekstrakcja,
