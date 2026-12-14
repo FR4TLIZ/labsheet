@@ -14,10 +14,22 @@ function el(tag, text, cls) {
   return e;
 }
 
-function message(text, isError) {
-  const m = $("message");
-  m.textContent = text || "";
-  m.className = isError ? "error" : "";
+// One message area under the top bar. Success messages disappear after 4 s, errors stay until closed,
+// information stays until it is replaced. Everything is cleared when the user changes the view.
+let messageTimer = null;
+function message(text, kind = "success") {
+  clearTimeout(messageTimer);
+  const box = $("messages");
+  $("message-text").textContent = plain(text || "");
+  box.className = kind;
+  box.hidden = !text;
+  $("message-close").hidden = kind !== "error";
+  if (kind === "success") messageTimer = setTimeout(clearMessages, 4000);
+}
+function clearMessages() {
+  clearTimeout(messageTimer);
+  $("messages").hidden = true;
+  $("message-text").textContent = "";
 }
 
 async function api(path, options = {}) {
@@ -63,10 +75,10 @@ async function loadList(selectId) {
     }
     if (d.doc_flags.length) counts.append(el("span", "Document flagged", "pill critical"));
     li.append(counts);
-    li.addEventListener("click", () => openDoc(d.id));
+    li.addEventListener("click", () => { clearMessages(); openDoc(d.id); });
     list.append(li);
   }
-  if (!state.docs.length) message("There are no documents yet. Upload a PDF or a photo to start.");
+  if (!state.docs.length) message("There are no documents yet. Upload a PDF or a photo to start.", "info");
   if (selectId) openDoc(selectId);
 }
 
@@ -262,7 +274,7 @@ function startEdit() {
       message(`The value of ${state.doc.display[idx].name} was corrected.`);
       await refreshAfterChange(state.sel + 1);
     } catch (e) {
-      message(`The correction was not saved. ${sentence(e.message)}`, true);
+      message(`The correction was not saved. ${sentence(e.message)}`, "error");
       renderTable();
       select(state.sel);
     }
@@ -286,7 +298,7 @@ document.addEventListener("keydown", async (ev) => {
     else if (ev.key === "e" || ev.key === "E") { ev.preventDefault(); startEdit(); }
     else if (ev.key === "a" || ev.key === "A") { ev.preventDefault(); await confirmAllAutoOk(); }
   } catch (e) {
-    message(e.message, true);
+    message(sentence(e.message), "error");
   }
 });
 
@@ -296,17 +308,17 @@ $("upload").addEventListener("change", async (ev) => {
   const file = ev.target.files[0];
   ev.target.value = "";
   if (!file) return;
-  message(`Processing ${file.name}. OCR and two model passes usually take 10 to 30 seconds.`);
+  message(`Processing ${file.name}. OCR and two model passes usually take 10 to 30 seconds.`, "info");
   try {
     const res = await api("/api/documents", {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
       body: file,
     });
-    message(`${file.name} was processed.`);
     await loadList(res.id);
+    message(`${file.name} was processed.`);
   } catch (e) {
-    message(`${file.name} was rejected. ${sentence(e.message)}`, true);
+    message(`${file.name} was rejected. ${sentence(e.message)}`, "error");
   }
 });
 
@@ -322,13 +334,17 @@ function fillSelect(sel) {
 }
 
 $("compare-open").addEventListener("click", () => {
+  clearMessages();
   $("viewer").hidden = true;
   $("compare").hidden = false;
   fillSelect($("cmp-a"));
   fillSelect($("cmp-b"));
   if (state.docs.length > 1) $("cmp-b").selectedIndex = 1;
 });
+$("message-close").addEventListener("click", clearMessages);
+
 $("compare-close").addEventListener("click", () => {
+  clearMessages();
   $("compare").hidden = true;
   if (state.doc) $("viewer").hidden = false;
 });
@@ -338,7 +354,7 @@ $("cmp-run").addEventListener("click", async () => {
   const b = $("cmp-b").value;
   const tbody = $("cmp-table").tBodies[0];
   tbody.replaceChildren();
-  $("cmp-note").textContent = "";
+  clearMessages();
   for (const id of ["cmp-csv", "cmp-xlsx"]) { $(id).classList.add("disabled"); $(id).href = "#"; }
   try {
     const res = await api(`/api/compare?before=${encodeURIComponent(a)}&after=${encodeURIComponent(b)}`);
@@ -357,7 +373,8 @@ $("cmp-run").addEventListener("click", async () => {
     }
     const notes = [...res.warnings];
     if (res.pending) notes.push(`Export is blocked until all values are reviewed; ${plural(res.pending, "value is", "values are")} still pending.`);
-    $("cmp-note").textContent = notes.join(" ");
+    if (res.warnings.length) message(res.warnings.concat(notes.slice(res.warnings.length)).join(" "), "error");
+    else if (notes.length) message(notes.join(" "), "info");
     if (!res.export_blocked) {
       const q = `before=${encodeURIComponent(a)}&after=${encodeURIComponent(b)}`;
       $("cmp-csv").href = `/api/compare/export.csv?${q}`;
@@ -365,7 +382,7 @@ $("cmp-run").addEventListener("click", async () => {
       for (const id of ["cmp-csv", "cmp-xlsx"]) $(id).classList.remove("disabled");
     }
   } catch (e) {
-    $("cmp-note").textContent = e.message;
+    message(`The comparison failed. ${sentence(e.message)}`, "error");
   }
 });
 
@@ -377,6 +394,6 @@ $("cmp-run").addEventListener("click", async () => {
     await loadList();
     if (state.docs.length) openDoc(state.docs[0].id);
   } catch (e) {
-    message(e.message, true);
+    message(sentence(e.message), "error");
   }
 })();

@@ -31,6 +31,8 @@
   --confirmed: #2f855a;
   --corrected: #2b6cb0;
   /* Feedback */
+  --success-bg: #f0fff4;
+  --success-line: #9ae6b4;
   --error-text: #9b2c2c;
   --error-line: #feb2b2;
   --pending-bg: #fffaf0;
@@ -71,8 +73,14 @@ main { flex: 1; min-height: 0; display: flex; }
 .pill.auto_ok { background: var(--ok); color: var(--ok-text); }
 .pill.confirmed { background: var(--confirmed); color: #fff; }
 .pill.corrected { background: var(--corrected); color: #fff; }
-#message { padding: var(--s2) var(--s3); font-size: 12px; color: var(--text-soft); min-height: var(--s2); }
-#message.error { color: var(--critical); }
+#messages {
+  flex: none; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s4);
+  border-bottom: 1px solid var(--line); background: var(--surface); color: var(--text-soft);
+}
+#messages[hidden] { display: none; }
+#messages.success { background: var(--success-bg); border-color: var(--success-line); color: var(--ok-text); }
+#messages.error { background: var(--critical-bg); border-color: var(--error-line); color: var(--error-text); }
+#message-text { flex: 1; }
 #viewer, #compare { flex: 1; display: flex; min-width: 0; min-height: 0; }
 #viewer[hidden], #compare[hidden] { display: none; }
 #page-wrap { width: 38%; flex: none; overflow: auto; background: var(--surface-page); padding: var(--s2); }
@@ -134,5 +142,4 @@ td input {
 td input:focus { outline: none; border-width: 2px; padding: 0 3px; }
 #compare { flex-direction: column; padding: var(--s3) var(--s4); overflow: auto; }
 .compare-controls { display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap; margin-bottom: var(--s2); }
-#cmp-note { margin: var(--s2) 0; color: var(--error-text); }
 tr.pending td { background: var(--pending-bg); }

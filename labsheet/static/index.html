@@ -15,9 +15,12 @@
   <label class="button" id="upload-label">Upload PDF / photo<input type="file" id="upload" accept=".pdf,.png,.jpg,.jpeg" hidden></label>
   <button id="compare-open" type="button">Before / after</button>
 </header>
+<div id="messages" role="status" aria-live="polite" hidden>
+  <span id="message-text"></span>
+  <button id="message-close" type="button" hidden>Close</button>
+</div>
 <main>
   <nav id="sidebar">
-    <div id="message" role="status"></div>
     <ul id="doc-list"></ul>
   </nav>
   <section id="viewer" hidden>
@@ -49,7 +52,6 @@
       <a id="cmp-xlsx" class="button disabled" href="#">Export XLSX</a>
       <button id="compare-close" type="button">Close</button>
     </div>
-    <div id="cmp-note"></div>
     <table id="cmp-table">
       <thead><tr><th>Parameter</th><th class="num">Before</th><th class="num">After</th><th class="num">Change</th><th class="num">Change %</th><th>Direction</th><th>Before in ref.</th><th>After in ref.</th><th>Note</th></tr></thead>
       <tbody></tbody>
