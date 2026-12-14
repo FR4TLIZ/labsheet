@@ -10,7 +10,7 @@ import io
 import math
 
 from labsheet.analytes import Dictionary, fold, load_dictionary
-from labsheet.display import value_decimals
+from labsheet.display import pretty_unit, value_decimals
 from labsheet.models import Document, Measurement
 
 REVIEWED = {"confirmed", "corrected"}
@@ -80,7 +80,9 @@ def compare(before: Document, after: Document, d: Dictionary | None = None) -> d
         pending = any(m is not None and m.status not in REVIEWED for m in (ma, mb))
         decimals = max(value_decimals(m, d) for m in (ma, mb) if m is not None)
         rows.append({
-            "parameter": name, "unit": unit, "before": va, "after": vb,
+            "parameter": name, "in_dictionary": any_m.analyte is not None,
+            "raw_names": list(dict.fromkeys(m.raw_name for m in (ma, mb) if m is not None)),
+            "unit": unit, "unit_display": pretty_unit(unit), "before": va, "after": vb,
             "change": None if change is None else round(change, 6),
             "change_pct": None if pct is None else round(pct, 2), "direction": direction,
             "before_in_range": _in_range(ma) if ma else None, "after_in_range": _in_range(mb) if mb else None,

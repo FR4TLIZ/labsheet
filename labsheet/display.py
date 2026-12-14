@@ -22,3 +22,52 @@ def value_decimals(m: Measurement, d: Dictionary) -> int:
         if u in a.unconvertible:
             return a.decimals.get(u, raw_decimals(m.value_raw))
     return raw_decimals(m.value_raw)
+
+
+def pretty_unit(unit: str | None) -> str | None:
+    """Unit for display: superscripts and a dot in 1.73 ("kg/m2" -> "kg/m²",
+    "ml/min/1,73m²" -> "ml/min/1.73 m²", "x10^6/ml" -> "×10⁶/ml")."""
+    if not unit:
+        return unit
+    u = unit.strip()
+    u = re.sub(r"1,73", "1.73", u)
+    u = re.sub(r"m(?:\^?2|²)(?![0-9])", "m²", u)
+    u = re.sub(r"1\.73\s*m²", "1.73 m²", u)
+    u = re.sub(r"^[xX×]\s*10\^?6", "×10⁶", u)
+    u = re.sub(r"^10\^?6", "10⁶", u)
+    return u
+
+
+def fmt_number(x: float, decimals: int) -> str:
+    s = f"{x:.{decimals}f}"
+    return s[1:] if re.fullmatch(r"-0(\.0+)?", s) else s
+
+
+def reference(m: Measurement, d: Dictionary, decimals: int) -> str:
+    """Reference range in the same unit as the computed value, with a dot; as printed if unreadable."""
+    if not (m.analyte and m.unit == d.analytes[m.analyte].unit):
+        # Not converted: the range as printed, with a dot and a plain hyphen.
+        s = re.sub(r"(\d),(\d)", r"\1.\2", m.ref_raw or "")
+        return re.sub(r"\s*[–—-]\s*", "-", s).strip()
+    lo, hi = m.ref_low_canonical, m.ref_high_canonical
+    if lo is not None and hi is not None:
+        return f"{fmt_number(lo, decimals)}-{fmt_number(hi, decimals)}"
+    if hi is not None:
+        return f"< {fmt_number(hi, decimals)}"
+    if lo is not None:
+        return f"> {fmt_number(lo, decimals)}"
+    return m.ref_raw or ""
+
+
+def measurement_display(m: Measurement, d: Dictionary) -> dict:
+    """Everything the review screen shows for one value, besides the raw fields."""
+    dec = value_decimals(m, d)
+    return {
+        "decimals": dec,
+        "name": d.analytes[m.analyte].name if m.analyte else m.raw_name,
+        "raw_name": m.raw_name,
+        "in_dictionary": m.analyte is not None,
+        "unit": pretty_unit(m.unit_raw),
+        "canonical_unit": pretty_unit(m.unit),
+        "reference": reference(m, d, dec),
+    }

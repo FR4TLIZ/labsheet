@@ -107,18 +107,24 @@ function renderTable() {
     const status = el("td", undefined, "status");
     status.append(el("span", m.status.replace("_", " "), `pill ${m.status}`));
     tr.append(status);
-    const name = el("td", m.raw_name);
-    if (m.analyte) name.title = `dictionary: ${m.analyte}`;
-    tr.append(name);
-    const dec = state.doc.display[idx].decimals;
+    const disp = state.doc.display[idx];
+    tr.append(paramCell(disp.name, disp.in_dictionary ? disp.raw_name : "not in dictionary"));
     tr.append(el("td", m.value_raw, "num"));
-    tr.append(el("td", m.unit_raw || ""));
-    tr.append(el("td", m.value_canonical !== null ? `${num(m.value_canonical, dec)} ${m.unit || ""}` : "", "num"));
-    tr.append(el("td", m.ref_raw || ""));
+    tr.append(el("td", disp.unit || ""));
+    tr.append(el("td", m.value_canonical !== null ? `${num(m.value_canonical, disp.decimals)} ${disp.canonical_unit || ""}` : "", "num"));
+    tr.append(el("td", disp.reference));
     tr.append(el("td", m.flags.map((f) => f.message).join("; "), "flags"));
     tr.addEventListener("click", () => select(pos));
     tbody.append(tr);
   });
+}
+
+// Parameter: canonical English name, with the name from the document (or a note) below in small grey text.
+function paramCell(name, sub) {
+  const td = el("td", undefined, "param");
+  td.append(el("div", name, "param-name"));
+  if (sub) td.append(el("div", sub, "param-sub"));
+  return td;
 }
 
 function select(pos) {
@@ -290,9 +296,9 @@ $("cmp-run").addEventListener("click", async () => {
     const res = await api(`/api/compare?before=${encodeURIComponent(a)}&after=${encodeURIComponent(b)}`);
     for (const r of res.rows) {
       const tr = el("tr", undefined, r.pending_review ? "pending" : "");
-      tr.append(el("td", r.parameter));
-      tr.append(el("td", r.before !== null ? `${num(r.before, r.decimals)} ${r.unit || ""}` : "", "num"));
-      tr.append(el("td", r.after !== null ? `${num(r.after, r.decimals)} ${r.unit || ""}` : "", "num"));
+      tr.append(paramCell(r.parameter, r.in_dictionary ? r.raw_names.join(" / ") : "not in dictionary"));
+      tr.append(el("td", r.before !== null ? `${num(r.before, r.decimals)} ${r.unit_display || ""}` : "", "num"));
+      tr.append(el("td", r.after !== null ? `${num(r.after, r.decimals)} ${r.unit_display || ""}` : "", "num"));
       tr.append(el("td", r.change !== null ? num(r.change, r.decimals) : "", "num"));
       tr.append(el("td", r.change_pct !== null ? `${num(r.change_pct, 1)}%` : "", "num"));
       tr.append(el("td", r.direction || ""));

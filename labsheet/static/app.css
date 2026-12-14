@@ -106,6 +106,7 @@ td { padding: var(--s1) var(--s2); border-bottom: 1px solid var(--line-soft); ve
 #values tbody tr.corrected { --row-status: var(--corrected); }
 #values tbody td:first-child { border-left: 3px solid var(--row-status); }
 td.status { white-space: nowrap; }
+.param-sub { font-size: 12px; color: var(--text-muted); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 td.status .pill { margin-right: 0; }
 /* Selection: the whole row, light blue with a blue bar; no borders around single cells. */
