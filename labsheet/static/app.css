@@ -163,7 +163,11 @@ td.status .pill { margin-right: 0; }
 #values th.c-unit { width: 84px; }
 #values th.c-canonical { width: 120px; }
 #values th.c-ref { width: 80px; }
-#values td, #values th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Values and units are never cut: they wrap to a second line. Only parameter names may end in an
+   ellipsis, with the full name in the tooltip. */
+#values th { white-space: nowrap; overflow: hidden; }
+#values td { white-space: normal; overflow-wrap: anywhere; }
+#values td.c-param { overflow: hidden; }
 #values .param-name, #values .param-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container panel (max-width: 590px) { #values .c-ref { display: none; } }
 @container panel (max-width: 510px) { #values .c-unit { display: none; } }

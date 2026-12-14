@@ -238,10 +238,14 @@ function reasonsFor(idx) {
   return state.doc.display[idx].reasons;
 }
 
-// A single-line cell; the full text is in the tooltip in case it is cut with an ellipsis.
+// A table cell that wraps instead of cutting. Units may break after a slash ("ml/min/" + "1.73 m²").
 function cell(text, cls) {
-  const td = el("td", text, cls);
-  if (text) td.title = plain(text);
+  const td = el("td", undefined, cls);
+  const parts = plain(text || "").split("/");
+  parts.forEach((part, i) => {
+    td.append(document.createTextNode(i < parts.length - 1 ? `${part}/` : part));
+    if (i < parts.length - 1) td.append(document.createElement("wbr"));
+  });
   return td;
 }
 

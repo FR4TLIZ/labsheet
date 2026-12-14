@@ -240,3 +240,28 @@ def test_all_columns_fit_at_1280(browser, live):
     page = open_doc(browser, live, "text", width=1280)
     cols = visible_columns(page)
     assert set(cols) == {*ALWAYS, "Unit", "Reference"} and cols["Parameter"] >= 140
+
+
+# ---------------------------------------------------------------------------- no truncated values or units
+
+
+@pytest.mark.parametrize("width", [1100, 1280, 1440])
+def test_values_and_units_are_never_cut(browser, live, width):
+    page = open_doc(browser, live, "text", width=width)
+    cells = page.evaluate("""() => [...document.querySelectorAll('#values tbody tr:not(.reason) td')]
+        .filter(td => td.offsetParent !== null && !td.classList.contains('c-param'))
+        .map(td => ({cls: td.className, text: td.innerText, ellipsis: getComputedStyle(td).textOverflow,
+                     clipped: td.scrollWidth - td.clientWidth}))""")
+    assert cells
+    for c in cells:
+        assert c["ellipsis"] != "ellipsis", c
+        assert c["clipped"] <= 1, c
+    egfr = page.locator("#values tbody tr:not(.reason)", has_text="eGFR")
+    assert "ml/min/1.73 m²" in egfr.locator("td.c-canonical").inner_text().replace("\n", " ")
+
+
+def test_only_parameter_names_use_an_ellipsis_with_full_name_in_tooltip(browser, live):
+    page = open_doc(browser, live, "text", width=1100)
+    names = page.evaluate("""() => [...document.querySelectorAll('#values .param-name, #values .param-sub')]
+        .map(e => ({ellipsis: getComputedStyle(e).textOverflow, title: e.title, text: e.textContent}))""")
+    assert names and all(n["ellipsis"] == "ellipsis" and n["title"] == n["text"] for n in names)
