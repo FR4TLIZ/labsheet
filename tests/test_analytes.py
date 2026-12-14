@@ -113,3 +113,8 @@ def test_profiles_reference_known_analytes():
     for profile, keys in D.profiles.items():
         for k in keys:
             assert k in D.analytes, (profile, k)
+
+
+def test_every_analyte_has_display_decimals():
+    for a in D.analytes.values():
+        assert 0 <= a.display_decimals <= 3, a.key

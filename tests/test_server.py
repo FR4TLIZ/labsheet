@@ -123,3 +123,10 @@ def test_compare_export_blocked_until_reviewed(setup):
     x = client.get(f"/api/compare/export.xlsx?{q}")
     assert x.status_code == 200 and x.content[:2] == b"PK"
     assert client.get(f"/api/compare/export.html?{q}").status_code == 404
+
+
+def test_document_carries_display_decimals(setup):
+    client, _, doc, *_ = setup
+    detail = client.get(f"/api/documents/{doc.id}").json()
+    assert len(detail["display"]) == len(detail["measurements"])
+    assert all(isinstance(x["decimals"], int) for x in detail["display"])

@@ -20,6 +20,7 @@ class Analyte:
     unit: str  # canonical unit as displayed
     units: dict[str, tuple[float, float]]  # normalized unit -> (a, b): canonical = a * value + b
     plausible: tuple[float, float]
+    display_decimals: int = 2
     unconvertible: dict[str, tuple[float, float]] = field(default_factory=dict)
     critical_low: float | None = None
     critical_high: float | None = None
@@ -62,6 +63,7 @@ class Dictionary:
                 unit=a["unit"],
                 units={normalize_unit_key(u): (float(f[0]), float(f[1])) for u, f in a["units"].items()},
                 plausible=(float(a["plausible"][0]), float(a["plausible"][1])),
+                display_decimals=int(a["display_decimals"]),
                 unconvertible={
                     normalize_unit_key(u): (float(r[0]), float(r[1]))
                     for u, r in (a.get("unconvertible") or {}).items()

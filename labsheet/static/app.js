@@ -29,8 +29,12 @@ async function api(path, options = {}) {
   return res.json();
 }
 
-const fmt = (x) => (x === null || x === undefined ? "" : Number(x.toPrecision(6)).toString());
-const fmt4 = (x) => (x === null || x === undefined ? "" : Number(x.toPrecision(4)).toString());
+// Computed values: fixed decimals from the analyte dictionary (served with each value), dot separator.
+function num(x, decimals) {
+  if (x === null || x === undefined) return "";
+  const s = Number(x).toFixed(decimals);
+  return /^-0(\.0+)?$/.test(s) ? s.slice(1) : s;
+}
 
 // ---------------------------------------------------------------- document list
 
@@ -106,9 +110,10 @@ function renderTable() {
     const name = el("td", m.raw_name);
     if (m.analyte) name.title = `dictionary: ${m.analyte}`;
     tr.append(name);
-    tr.append(el("td", m.value_raw));
+    const dec = state.doc.display[idx].decimals;
+    tr.append(el("td", m.value_raw, "num"));
     tr.append(el("td", m.unit_raw || ""));
-    tr.append(el("td", m.value_canonical !== null ? `${fmt(m.value_canonical)} ${m.unit || ""}` : ""));
+    tr.append(el("td", m.value_canonical !== null ? `${num(m.value_canonical, dec)} ${m.unit || ""}` : "", "num"));
     tr.append(el("td", m.ref_raw || ""));
     tr.append(el("td", m.flags.map((f) => f.message).join("; "), "flags"));
     tr.addEventListener("click", () => select(pos));
@@ -286,10 +291,10 @@ $("cmp-run").addEventListener("click", async () => {
     for (const r of res.rows) {
       const tr = el("tr", undefined, r.pending_review ? "pending" : "");
       tr.append(el("td", r.parameter));
-      tr.append(el("td", r.before !== null ? `${fmt4(r.before)} ${r.unit || ""}` : ""));
-      tr.append(el("td", r.after !== null ? `${fmt4(r.after)} ${r.unit || ""}` : ""));
-      tr.append(el("td", r.change !== null ? fmt4(r.change) : ""));
-      tr.append(el("td", r.change_pct !== null ? `${r.change_pct.toFixed(1)}%` : ""));
+      tr.append(el("td", r.before !== null ? `${num(r.before, r.decimals)} ${r.unit || ""}` : "", "num"));
+      tr.append(el("td", r.after !== null ? `${num(r.after, r.decimals)} ${r.unit || ""}` : "", "num"));
+      tr.append(el("td", r.change !== null ? num(r.change, r.decimals) : "", "num"));
+      tr.append(el("td", r.change_pct !== null ? `${num(r.change_pct, 1)}%` : "", "num"));
       tr.append(el("td", r.direction || ""));
       tr.append(el("td", r.before_in_range === null ? "" : r.before_in_range ? "yes" : "no"));
       tr.append(el("td", r.after_in_range === null ? "" : r.after_in_range ? "yes" : "no"));

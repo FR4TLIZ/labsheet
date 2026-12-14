@@ -10,6 +10,7 @@ import io
 import math
 
 from labsheet.analytes import Dictionary, fold, load_dictionary
+from labsheet.display import value_decimals
 from labsheet.models import Document, Measurement
 
 REVIEWED = {"confirmed", "corrected"}
@@ -77,12 +78,13 @@ def compare(before: Document, after: Document, d: Dictionary | None = None) -> d
                 pct = (change / va * 100) if va != 0 else None
                 direction = "same" if math.isclose(vb, va, rel_tol=1e-9, abs_tol=1e-12) else ("up" if vb > va else "down")
         pending = any(m is not None and m.status not in REVIEWED for m in (ma, mb))
+        decimals = max(value_decimals(m, d) for m in (ma, mb) if m is not None)
         rows.append({
             "parameter": name, "unit": unit, "before": va, "after": vb,
             "change": None if change is None else round(change, 6),
             "change_pct": None if pct is None else round(pct, 2), "direction": direction,
             "before_in_range": _in_range(ma) if ma else None, "after_in_range": _in_range(mb) if mb else None,
-            "note": "; ".join(notes), "pending_review": pending,
+            "note": "; ".join(notes), "pending_review": pending, "decimals": decimals,
         })
     warnings = []
     if not before.patient_ref or before.patient_ref != after.patient_ref:

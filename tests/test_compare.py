@@ -110,3 +110,11 @@ def test_csv_and_xlsx_export_numbers_and_escaped_text():
                           "before_in_range", "after_in_range", "note", "pending_review"]))
     assert isinstance(data[h + 1][3], float)
     assert data[h + 2][0].startswith("'=") and ws.cell(row=h + 3, column=1).data_type == "s"
+
+
+def test_rows_carry_display_decimals():
+    before = doc("a", "2026-01-10", [meas("Glukoza", "126", "mg/dl"), meas("Ferrytyna", "48,25", "ng/ml")])
+    after = doc("b", "2026-05-10", [meas("Glukoza", "5,5", "mmol/l"), meas("Ferrytyna", "40,1", "ng/ml")])
+    rows = {r["parameter"]: r for r in compare(before, after)["rows"]}
+    assert rows["Fasting glucose"]["decimals"] == D.analytes["glucose"].display_decimals
+    assert rows["Ferrytyna"]["decimals"] == 2  # not in the dictionary: as printed

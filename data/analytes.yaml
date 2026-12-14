@@ -5,6 +5,7 @@
 #   synonyms      Polish names seen in lab reports (matched case- and accent-insensitively)
 #   synonyms_en   English names, also matched
 #   unit          canonical unit; every comparison happens in this unit
+#   display_decimals  decimals shown for values computed in the canonical unit (UI, sheet)
 #   units         allowed units with a linear conversion to the canonical unit:
 #                 canonical = a * value + b, written as [a, b]
 #   unconvertible units that are valid for the analyte but must never be converted automatically
@@ -26,6 +27,7 @@ analytes:
     synonyms: [Masa ciała, Waga, Masa ciała (waga)]
     synonyms_en: [Body weight, Weight]
     unit: kg
+    display_decimals: 1
     units: {kg: [1, 0], lb: [0.4536, 0]}
     plausible: [20, 400]  # DEMO - do weryfikacji klinicznej
     decimals: {kg: 1, lb: 1}
@@ -35,6 +37,7 @@ analytes:
     synonyms: [BMI, Wskaźnik masy ciała, Wskaźnik masy ciała (BMI)]
     synonyms_en: [Body mass index]
     unit: kg/m2
+    display_decimals: 1
     units: {kg/m2: [1, 0]}
     plausible: [10, 90]  # DEMO - do weryfikacji klinicznej
     decimals: {kg/m2: 1}
@@ -44,6 +47,7 @@ analytes:
     synonyms: [HbA1c, Hemoglobina glikowana, Hemoglobina glikowana (HbA1c), Hemoglobina glikozylowana]
     synonyms_en: [Glycated hemoglobin, A1c]
     unit: mmol/mol
+    display_decimals: 0
     units: {mmol/mol: [1, 0], "%": [10.93, -23.5]}
     plausible: [10, 200]  # DEMO - do weryfikacji klinicznej
     decimals: {mmol/mol: 0, "%": 1}
@@ -53,6 +57,7 @@ analytes:
     synonyms: [Glukoza na czczo, Glukoza, Glukoza w surowicy, Glukoza w osoczu, Glukoza (na czczo)]
     synonyms_en: [Fasting glucose, Glucose, Fasting plasma glucose]
     unit: mmol/l
+    display_decimals: 1
     units: {mmol/l: [1, 0], mg/dl: [0.0555062167, 0]}  # mmol/l = mg/dl / 18.016
     plausible: [1.0, 50]  # DEMO - do weryfikacji klinicznej
     critical: {low: 2.5, high: 25}  # DEMO - do weryfikacji klinicznej
@@ -63,6 +68,7 @@ analytes:
     synonyms: [Cholesterol całkowity, Cholesterol, Cholesterol całk., CHOL]
     synonyms_en: [Total cholesterol]
     unit: mmol/l
+    display_decimals: 2
     units: {mmol/l: [1, 0], mg/dl: [0.0258598397, 0]}  # mmol/l = mg/dl / 38.67
     plausible: [1, 20]  # DEMO - do weryfikacji klinicznej
     decimals: {mmol/l: 2, mg/dl: 0}
@@ -72,6 +78,7 @@ analytes:
     synonyms: [Cholesterol LDL, LDL, Cholesterol frakcji LDL]
     synonyms_en: [LDL-cholesterol, LDL cholesterol, LDL-C]
     unit: mmol/l
+    display_decimals: 2
     units: {mmol/l: [1, 0], mg/dl: [0.0258598397, 0]}
     plausible: [0.1, 15]  # DEMO - do weryfikacji klinicznej
     decimals: {mmol/l: 2, mg/dl: 0}
@@ -81,6 +88,7 @@ analytes:
     synonyms: [Cholesterol HDL, HDL, Cholesterol frakcji HDL]
     synonyms_en: [HDL-cholesterol, HDL cholesterol, HDL-C]
     unit: mmol/l
+    display_decimals: 2
     units: {mmol/l: [1, 0], mg/dl: [0.0258598397, 0]}
     plausible: [0.1, 5]  # DEMO - do weryfikacji klinicznej
     decimals: {mmol/l: 2, mg/dl: 0}
@@ -90,6 +98,7 @@ analytes:
     synonyms: [Trójglicerydy, Triglicerydy, Trójglicerydy (TG), TG]
     synonyms_en: [Triglycerides]
     unit: mmol/l
+    display_decimals: 2
     units: {mmol/l: [1, 0], mg/dl: [0.0112905047, 0]}  # mmol/l = mg/dl / 88.57
     plausible: [0.1, 60]  # DEMO - do weryfikacji klinicznej
     critical: {high: 11.3}  # DEMO - do weryfikacji klinicznej
@@ -100,6 +109,7 @@ analytes:
     synonyms: [ALT, AlAT, ALT (GPT), Aminotransferaza alaninowa, Aminotransferaza alaninowa (ALT), GPT]
     synonyms_en: [Alanine aminotransferase]
     unit: U/l
+    display_decimals: 0
     units: {u/l: [1, 0], iu/l: [1, 0]}
     plausible: [1, 5000]  # DEMO - do weryfikacji klinicznej
     decimals: {u/l: 0, iu/l: 0}
@@ -109,6 +119,7 @@ analytes:
     synonyms: [AST, AspAT, AST (GOT), Aminotransferaza asparaginianowa, Aminotransferaza asparaginianowa (AST), GOT]
     synonyms_en: [Aspartate aminotransferase]
     unit: U/l
+    display_decimals: 0
     units: {u/l: [1, 0], iu/l: [1, 0]}
     plausible: [1, 5000]  # DEMO - do weryfikacji klinicznej
     decimals: {u/l: 0, iu/l: 0}
@@ -118,6 +129,7 @@ analytes:
     synonyms: [Lipaza, Lipaza w surowicy]
     synonyms_en: [Lipase]
     unit: U/l
+    display_decimals: 0
     units: {u/l: [1, 0], iu/l: [1, 0]}
     plausible: [1, 10000]  # DEMO - do weryfikacji klinicznej
     critical: {high: 600}  # DEMO - do weryfikacji klinicznej
@@ -128,6 +140,7 @@ analytes:
     synonyms: [Kreatynina, Kreatynina w surowicy]
     synonyms_en: [Creatinine]
     unit: µmol/l
+    display_decimals: 0
     units: {µmol/l: [1, 0], mg/dl: [88.4, 0]}
     plausible: [10, 2000]  # DEMO - do weryfikacji klinicznej
     critical: {high: 800}  # DEMO - do weryfikacji klinicznej
@@ -138,6 +151,7 @@ analytes:
     synonyms: [eGFR, GFR, Szacowany GFR, eGFR (CKD-EPI), Szacunkowy współczynnik filtracji kłębuszkowej]
     synonyms_en: [Estimated GFR]
     unit: ml/min/1.73m2
+    display_decimals: 0
     units: {ml/min/1.73m2: [1, 0]}
     plausible: [2, 200]  # DEMO - do weryfikacji klinicznej
     critical: {low: 15}  # DEMO - do weryfikacji klinicznej
@@ -148,6 +162,7 @@ analytes:
     synonyms: [AMH, Hormon antymüllerowski, Hormon anty-Müllerowski (AMH)]
     synonyms_en: [Anti-Müllerian hormone]
     unit: pmol/l
+    display_decimals: 2
     units: {pmol/l: [1, 0], ng/ml: [7.14, 0]}
     plausible: [0.01, 250]  # DEMO - do weryfikacji klinicznej
     decimals: {pmol/l: 2, ng/ml: 2}
@@ -157,6 +172,7 @@ analytes:
     synonyms: [FSH, Folitropina, Folitropina (FSH), Hormon folikulotropowy]
     synonyms_en: [Follicle-stimulating hormone]
     unit: mIU/ml
+    display_decimals: 2
     units: {miu/ml: [1, 0], iu/l: [1, 0]}
     plausible: [0.05, 250]  # DEMO - do weryfikacji klinicznej
     decimals: {miu/ml: 2, iu/l: 2}
@@ -166,6 +182,7 @@ analytes:
     synonyms: [LH, Lutropina, Lutropina (LH), Hormon luteinizujący]
     synonyms_en: [Luteinizing hormone]
     unit: mIU/ml
+    display_decimals: 2
     units: {miu/ml: [1, 0], iu/l: [1, 0]}
     plausible: [0.05, 250]  # DEMO - do weryfikacji klinicznej
     decimals: {miu/ml: 2, iu/l: 2}
@@ -175,6 +192,7 @@ analytes:
     synonyms: [Estradiol, Estradiol (E2), E2]
     synonyms_en: [Oestradiol]
     unit: pmol/l
+    display_decimals: 0
     units: {pmol/l: [1, 0], pg/ml: [3.671, 0]}
     plausible: [5, 20000]  # DEMO - do weryfikacji klinicznej
     decimals: {pmol/l: 1, pg/ml: 1}
@@ -184,6 +202,7 @@ analytes:
     synonyms: [Progesteron, P4]
     synonyms_en: [Progesterone]
     unit: nmol/l
+    display_decimals: 2
     units: {nmol/l: [1, 0], ng/ml: [3.180, 0]}
     plausible: [0.1, 1000]  # DEMO - do weryfikacji klinicznej
     decimals: {nmol/l: 2, ng/ml: 2}
@@ -193,6 +212,7 @@ analytes:
     synonyms: [Prolaktyna, Prolaktyna (PRL), PRL]
     synonyms_en: [Prolactin]
     unit: ng/ml
+    display_decimals: 2
     units: {ng/ml: [1, 0]}
     # The ng/ml <-> mIU/l factor depends on the assay standard (e.g. 21.2 for WHO 84/500),
     # so mIU/l is accepted but never converted; different units between documents -> UNIT_MISMATCH.
@@ -205,6 +225,7 @@ analytes:
     synonyms: [TSH, Tyreotropina, Tyreotropina (TSH), Hormon tyreotropowy, TSH 3-generacji]
     synonyms_en: [Thyroid-stimulating hormone]
     unit: µIU/ml
+    display_decimals: 2
     units: {µiu/ml: [1, 0], miu/l: [1, 0], µu/ml: [1, 0]}
     plausible: [0.001, 150]  # DEMO - do weryfikacji klinicznej
     decimals: {µiu/ml: 3, miu/l: 2, µu/ml: 3}
@@ -214,6 +235,7 @@ analytes:
     synonyms: [Koncentracja plemników, Liczba plemników w 1 ml, Gęstość nasienia]
     synonyms_en: [Sperm concentration]
     unit: mln/ml
+    display_decimals: 1
     units: {mln/ml: [1, 0], 10^6/ml: [1, 0]}
     plausible: [0, 500]  # DEMO - do weryfikacji klinicznej
     decimals: {mln/ml: 1, 10^6/ml: 1}
@@ -223,6 +245,7 @@ analytes:
     synonyms: [Ruchliwość postępowa, Ruch postępowy (PR), Ruchliwość postępowa (PR)]
     synonyms_en: [Progressive motility]
     unit: "%"
+    display_decimals: 0
     units: {"%": [1, 0]}
     plausible: [0, 100]  # DEMO - do weryfikacji klinicznej
     decimals: {"%": 0}
@@ -232,6 +255,7 @@ analytes:
     synonyms: [Morfologia plemników (formy prawidłowe), Prawidłowa budowa morfologiczna, Formy prawidłowe]
     synonyms_en: [Normal forms, Normal morphology]
     unit: "%"
+    display_decimals: 0
     units: {"%": [1, 0]}
     plausible: [0, 100]  # DEMO - do weryfikacji klinicznej
     decimals: {"%": 0}

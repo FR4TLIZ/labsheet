@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from labsheet import audit
 from labsheet.analytes import load_dictionary, parse_number
+from labsheet.display import value_decimals
 from labsheet.ingest import RejectedFile
 from labsheet.models import Document
 from labsheet.pipeline import list_documents, load_document, save_document
@@ -102,6 +103,7 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
         data = doc.model_dump(mode="json")
         order = sorted(range(len(doc.measurements)), key=lambda i: (STATUS_ORDER[doc.measurements[i].status], i))
         data["review_order"] = order
+        data["display"] = [{"decimals": value_decimals(m, d)} for m in doc.measurements]
         return data
 
     @app.get("/api/documents/{doc_id}/pages/{number}")
