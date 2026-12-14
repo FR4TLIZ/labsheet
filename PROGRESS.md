@@ -277,3 +277,25 @@ Tests: 186 passed, 1 skipped (the small test set has no microscopic-text attack)
    1.8 MB.
 
 No API spend (reprocessed from the cache). Tests: 200 passed, 1 skipped.
+
+## Mouse-driven preview and table columns (done)
+
+1. Preview: the wheel zooms around the cursor without Ctrl (touchpad pinch too), left drag pans
+   at any zoom, double click toggles fit / 250% at the clicked point, + - 0 Z stay. Moving with
+   the arrow keys keeps the zoom and glides to the new box. The toolbar is one line of small
+   buttons.
+2. Bug fixed: in a narrow panel the Parameter column got 0 px (fixed table layout with fixed
+   widths for the other columns). Now container queries on the panel drop Reference first, then
+   Unit; Parameter, Status, As printed and Canonical always stay, and the table keeps a minimum
+   width for the name. At 1280 px all columns are shown.
+3. Values and units are never cut: cells wrap, units break after a slash, "1.73 m²" stays
+   together. Only parameter names end in an ellipsis, with the full name in the tooltip.
+
+Browser tests (`tests/test_ui_browser.py`, Playwright with the system Chromium or
+`playwright install chromium`; skipped without a browser): wheel, pinch, drag, double click,
+keys, arrow navigation, one-line toolbar, column visibility at panel widths 600 / 800 / 1000 px and
+at 1280 px, and no truncated values or units. CI installs Chromium for them.
+Tests: 217 passed, 1 skipped.
+
+Note: one commit went in with a failing new test (a pipe hid pytest's exit code); it was amended
+before anything else was built on it, and test runs now check the exit code.
