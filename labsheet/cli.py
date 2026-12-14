@@ -1,0 +1,87 @@
+"""Command-line interface: `labsheet serve | extract | generate | eval`."""
+
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from labsheet import __version__
+from labsheet.config import DEFAULT_CONFIG_PATH, ConfigError, load_config
+
+
+def _not_implemented(command: str, milestone: str) -> int:
+    print(f"labsheet {command}: not implemented yet (planned for milestone {milestone}).", file=sys.stderr)
+    return 1
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    return _not_implemented("serve", "M4")
+
+
+def cmd_extract(args: argparse.Namespace) -> int:
+    return _not_implemented("extract", "M2")
+
+
+def cmd_generate(args: argparse.Namespace) -> int:
+    return _not_implemented("generate", "M1")
+
+
+def cmd_eval(args: argparse.Namespace) -> int:
+    return _not_implemented("eval", "M3")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="labsheet",
+        description=(
+            "Extract lab test results from PDFs and photos, flag uncertain values "
+            "for human review, and build a before/after comparison sheet."
+        ),
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=DEFAULT_CONFIG_PATH,
+        help="path to the configuration file (default: %(default)s)",
+    )
+    sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    serve = sub.add_parser("serve", help="start the review web UI (localhost only by default)")
+    serve.add_argument("--host", help="interface to listen on (default: from config, 127.0.0.1)")
+    serve.add_argument("--port", type=int, help="port to listen on (default: from config)")
+    serve.set_defaults(func=cmd_serve)
+
+    extract = sub.add_parser("extract", help="extract measurements from one file and print Document JSON")
+    extract.add_argument("file", type=Path, help="PDF, PNG or JPEG file with lab results")
+    extract.set_defaults(func=cmd_extract)
+
+    generate = sub.add_parser("generate", help="generate synthetic lab documents with ground truth")
+    generate.add_argument("--n", type=int, default=60, help="number of documents (default: %(default)s)")
+    generate.add_argument("--out", type=Path, help="output directory (default: from config)")
+    generate.add_argument("--seed", type=int, default=0, help="random seed (default: %(default)s)")
+    generate.set_defaults(func=cmd_generate)
+
+    evaluate = sub.add_parser("eval", help="evaluate extraction on the synthetic dataset and write a report")
+    evaluate.add_argument(
+        "--configs",
+        help="comma-separated model configurations to compare, e.g. a,b,c",
+    )
+    evaluate.set_defaults(func=cmd_eval)
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        args.cfg = load_config(args.config)
+    except ConfigError as exc:
+        print(f"labsheet: {exc}", file=sys.stderr)
+        return 2
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# labsheet: never commit input documents, generated data, reports or the audit log.
+# Only the analyte dictionary and a small set of synthetic examples are tracked.
+data/*
+!data/.gitkeep
+!data/analytes.yaml
+!data/examples/
+reports/
+audit.jsonl
