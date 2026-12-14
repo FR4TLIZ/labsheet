@@ -18,19 +18,27 @@ function el(tag, text, cls) {
 // One message area under the top bar. Success messages disappear after 4 s, errors stay until closed,
 // information stays until it is replaced. Everything is cleared when the user changes the view.
 let messageTimer = null;
-function message(text, kind = "success") {
+// opts.action = {label, run}: a button in the message (e.g. Undo); opts.timeout overrides 4 s.
+let messageAction = null;
+function message(text, kind = "success", opts = {}) {
   clearTimeout(messageTimer);
   const box = $("messages");
   $("message-text").textContent = plain(text || "");
   box.className = kind;
   box.hidden = !text;
   $("message-close").hidden = kind !== "error";
-  if (kind === "success") messageTimer = setTimeout(clearMessages, 4000);
+  messageAction = opts.action || null;
+  const act = $("message-action");
+  act.hidden = !messageAction;
+  act.textContent = messageAction ? messageAction.label : "";
+  if (kind === "success") messageTimer = setTimeout(clearMessages, opts.timeout || 4000);
 }
 function clearMessages() {
   clearTimeout(messageTimer);
+  messageAction = null;
   $("messages").hidden = true;
   $("message-text").textContent = "";
+  $("message-action").hidden = true;
 }
 
 async function api(path, options = {}) {
@@ -168,9 +176,8 @@ async function confirmAllFlagged() {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ acknowledged: true }),
   });
-  message(res.confirmed.length ? `Confirmed ${plural(res.confirmed.length, "value", "values")}.`
-    : "All values of this document are already reviewed.");
   await refreshAfterChange(0);
+  bulkDone(res, "value", "values", "All values of this document are already reviewed.");
 }
 
 // Dashed boxes where hidden text sits on the current page (different from the value box).
@@ -261,13 +268,26 @@ function select(pos) {
   for (const r of tbody.rows) r.classList.toggle("selected", Number(r.dataset.pos) === state.sel);
   const row = rowAt(state.sel);
   const why = reasonsFor(state.order[state.sel]);
-  if (row && why.length) {
+  const reviewed = ["confirmed", "corrected"].includes(state.doc.measurements[state.order[state.sel]].status);
+  if (row && (why.length || reviewed)) {
     const tr = el("tr", undefined, `reason ${row.classList.contains("critical") ? "critical" : ""}`);
     const td = el("td");
     td.colSpan = row.cells.length;
+    const wrap = el("div", undefined, "reason-body");
     const list = el("ul");
     for (const w of why) list.append(el("li", w));
-    td.append(list);
+    wrap.append(list);
+    if (reviewed) {
+      const undo = el("button", "Undo", "undo");
+      undo.type = "button";
+      undo.title = "Undo this decision (U)";
+      undo.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        undoSelected().catch((e) => message(sentence(e.message), "error"));
+      });
+      wrap.append(undo);
+    }
+    td.append(wrap);
     tr.append(td);
     row.after(tr);
   }
@@ -301,9 +321,41 @@ async function confirmSelected() {
 
 async function confirmAllAutoOk() {
   const res = await api(`/api/documents/${state.doc.id}/confirm-auto-ok`, { method: "POST" });
-  message(res.confirmed.length ? `Confirmed ${plural(res.confirmed.length, "OK value", "OK values")}.`
-    : "There are no OK values left to confirm.");
   await refreshAfterChange(0);
+  bulkDone(res, "OK value", "OK values", "There are no OK values left to confirm.");
+}
+
+// After a bulk confirmation the message offers Undo for 15 s (or until the view changes).
+function bulkDone(res, one, many, none) {
+  if (!res.confirmed.length) { message(none, "info"); return; }
+  const docId = state.doc.id;
+  message(`Confirmed ${plural(res.confirmed.length, one, many)}.`, "success", {
+    timeout: 15000,
+    action: { label: "Undo", run: () => undoBulk(docId, res.batch) },
+  });
+}
+
+async function undoBulk(docId, batch) {
+  const res = await api(`/api/documents/${docId}/undo-bulk`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ batch }),
+  });
+  if (state.doc && state.doc.id === docId) await refreshAfterChange(state.sel);
+  message(`Undid the confirmation of ${plural(res.undone.length, "value", "values")}.`);
+}
+
+async function undoSelected() {
+  const idx = state.order[state.sel];
+  const m = state.doc.measurements[idx];
+  if (!["confirmed", "corrected"].includes(m.status)) {
+    message("There is nothing to undo for this value.", "info");
+    return;
+  }
+  const name = state.doc.display[idx].name;
+  const res = await api(`/api/documents/${state.doc.id}/measurements/${idx}/undo`, { method: "POST" });
+  await refreshAfterChange(state.sel);
+  message(res.action === "revert"
+    ? `${name} is back to the extracted value ${res.measurement.value_raw}.`
+    : `The confirmation of ${name} was undone.`);
 }
 
 async function refreshAfterChange(nextSel) {
@@ -376,6 +428,7 @@ document.addEventListener("keydown", async (ev) => {
     else if (ev.key === "ArrowUp") { ev.preventDefault(); select(state.sel - 1); }
     else if (ev.key === "Enter") { ev.preventDefault(); await confirmSelected(); }
     else if (ev.key === "e" || ev.key === "E") { ev.preventDefault(); startEdit(); }
+    else if (ev.key === "u" || ev.key === "U") { ev.preventDefault(); await undoSelected(); }
     else if (ev.key === "a" || ev.key === "A") {
       ev.preventDefault();
       if (state.doc.warning) await confirmAllFlagged();
@@ -440,6 +493,11 @@ $("compare-open").addEventListener("click", () => {
   if (state.docs.length > 1) $("cmp-b").selectedIndex = 1;
 });
 $("message-close").addEventListener("click", clearMessages);
+$("message-action").addEventListener("click", () => {
+  const act = messageAction;
+  clearMessages();
+  if (act) act.run().catch((e) => message(sentence(e.message), "error"));
+});
 
 $("load-samples").addEventListener("click", async () => {
   try {

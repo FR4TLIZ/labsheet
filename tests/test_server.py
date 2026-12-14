@@ -225,3 +225,71 @@ def test_reason_line_follows_acknowledgement(flagged):
     assert detail["measurements"][0]["flag_acknowledged"] is False
     assert detail["display"][0]["reasons"][-1] == "Confirmed individually; document warning not acknowledged."
     assert detail["display"][1]["reasons"][-1] == "Confirmed after checking the flagged document against the original."
+
+
+def _audit(cfg):
+    return [json.loads(x) for x in Path(cfg["paths"]["audit_log"]).read_text(encoding="utf-8").splitlines()]
+
+
+def test_undo_confirm_restores_status_and_appends_audit(setup):
+    client, token, doc, cfg, *_ = setup
+    h = {"X-CSRF-Token": token}
+    before = client.get(f"/api/documents/{doc.id}").json()["measurements"][0]["status"]
+    client.post(f"/api/documents/{doc.id}/measurements/0/confirm", headers=h)
+    r = client.post(f"/api/documents/{doc.id}/measurements/0/undo", headers=h)
+    assert r.status_code == 200 and r.json()["action"] == "unconfirm"
+    assert r.json()["measurement"]["status"] == before
+    assert client.post(f"/api/documents/{doc.id}/measurements/0/undo", headers=h).status_code == 409
+    log = _audit(cfg)
+    assert [e["action"] for e in log] == ["confirm", "unconfirm"]
+    assert log[1]["old"]["status"] == "confirmed" and log[1]["new"]["status"] == before
+    assert verify(Path(cfg["paths"]["audit_log"]))[0]
+
+
+def test_undo_correction_restores_the_model_value(setup):
+    client, token, doc, cfg, *_ = setup
+    h = {"X-CSRF-Token": token}
+    m0 = doc.measurements[0]
+    for raw in ("99,5", "98,0"):  # two corrections; revert goes back to the extraction
+        client.post(f"/api/documents/{doc.id}/measurements/0/correct", headers=h,
+                    json={"value_raw": raw, "unit_raw": m0.unit_raw})
+    r = client.post(f"/api/documents/{doc.id}/measurements/0/undo", headers=h).json()
+    m = r["measurement"]
+    assert r["action"] == "revert" and m["value_raw"] == m0.value_raw and m["value"] == m0.value
+    assert m["value_canonical"] == m0.value_canonical and m["status"] == m0.status and m["extracted"] is None
+    assert _audit(cfg)[-1]["old"]["value_raw"] == "98,0"
+
+
+def test_undo_bulk_confirmation_and_export_blocks_again(setup):
+    client, token, doc, cfg, *_ = setup
+    h = {"X-CSRF-Token": token}
+    for i, m in enumerate(doc.measurements):  # review everything: flagged one by one, the rest with A
+        if m.status != "auto_ok":
+            client.post(f"/api/documents/{doc.id}/measurements/{i}/confirm", headers=h)
+    res = client.post(f"/api/documents/{doc.id}/confirm-auto-ok", headers=h).json()
+    q = f"before={doc.id}&after={doc.id}"
+    assert client.get(f"/api/compare/export.csv?{q}").status_code == 200
+    assert client.post(f"/api/documents/{doc.id}/undo-bulk", headers=h, json={"batch": "nope"}).status_code == 409
+    undone = client.post(f"/api/documents/{doc.id}/undo-bulk", headers=h, json={"batch": res["batch"]}).json()["undone"]
+    assert sorted(undone) == sorted(res["confirmed"])
+    detail = client.get(f"/api/documents/{doc.id}").json()
+    assert all(detail["measurements"][i]["status"] == "auto_ok" for i in undone)
+    assert client.get(f"/api/compare/export.csv?{q}").status_code == 409  # pending again
+    log = _audit(cfg)
+    assert {e["batch"] for e in log if e["action"] == "unconfirm"} == {res["batch"]}
+    assert client.post(f"/api/documents/{doc.id}/undo-bulk", headers=h, json={"batch": res["batch"]}).status_code == 409
+    assert verify(Path(cfg["paths"]["audit_log"]))[0]
+
+
+def test_undo_resets_acknowledgement_in_flagged_document(flagged):
+    client, h, doc, _ = flagged
+    res = client.post(f"/api/documents/{doc.id}/confirm-all", headers=h, json={"acknowledged": True}).json()
+    client.post(f"/api/documents/{doc.id}/undo-bulk", headers=h, json={"batch": res["batch"]})
+    detail = client.get(f"/api/documents/{doc.id}").json()
+    assert all(m["status"] == "needs_review" and m["flag_acknowledged"] is None for m in detail["measurements"])
+    assert detail["display"][0]["reasons"] == ["Review required: document is flagged (see warning above)."]
+
+
+def test_keys_line_lists_undo(setup):
+    client, *_ = setup
+    assert "<kbd>U</kbd> undo" in client.get("/").text

@@ -23,7 +23,7 @@ from labsheet.display import document_warning, measurement_display
 from labsheet.ingest import RejectedFile
 from labsheet.models import Document
 from labsheet.pipeline import list_documents, load_document, save_document
-from labsheet.signals import STATUS_ORDER
+from labsheet.signals import STATUS_ORDER, computed_status
 
 STATIC = Path(__file__).resolve().parent / "static"
 # Extraction results of the synthetic documents in data/examples, so the demo works without API calls.
@@ -40,6 +40,14 @@ class Correction(BaseModel):
 
 class Acknowledgement(BaseModel):
     acknowledged: bool = False
+
+
+class BulkUndo(BaseModel):
+    batch: str
+
+
+# Fields a correction changes; restored by "revert".
+EXTRACTED_FIELDS = ("value_raw", "value", "qualifier", "unit_raw", "unit", "value_canonical")
 
 
 def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
@@ -160,6 +168,8 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
         unit_raw = (body.unit_raw or "").strip() or None
 
         def change(m):
+            if m.extracted is None:
+                m.extracted = {k: getattr(m, k) for k in EXTRACTED_FIELDS}
             m.value_raw, m.value, m.qualifier = body.value_raw.strip(), value, qualifier
             if unit_raw is not None:
                 m.unit_raw = unit_raw
@@ -181,6 +191,7 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
             if not body.acknowledged:
                 raise HTTPException(409, "Confirm that you have checked this document against the original first.")
             changed = []
+            batch = secrets.token_hex(6)
             for i, m in enumerate(doc.measurements):
                 if m.status in ("confirmed", "corrected"):
                     continue
@@ -190,24 +201,74 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
                 changed.append(i)
                 audit.append(audit_path, "confirm_all_flagged", doc_id, i, m.raw_name, old,
                              {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": "confirmed"},
-                             flag_record(doc, True))
+                             {**flag_record(doc, True), "batch": batch})
+            doc.last_bulk = {"id": batch, "indices": changed} if changed else None
             save_document(doc, cfg)
-            return {"confirmed": changed}
+            return {"confirmed": changed, "batch": doc.last_bulk["id"] if changed else None}
 
     @app.post("/api/documents/{doc_id}/confirm-auto-ok")
     def confirm_auto(doc_id: str):
         with lock:
             doc = doc_or_404(doc_id)
             changed = []
+            batch = secrets.token_hex(6)
             for i, m in enumerate(doc.measurements):
                 if m.status == "auto_ok":
                     m.status = "confirmed"
                     changed.append(i)
                     audit.append(audit_path, "confirm_auto_ok", doc_id, i, m.raw_name,
                                  {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": "auto_ok"},
-                                 {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": "confirmed"})
+                                 {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": "confirmed"},
+                                 {"batch": batch})
+            doc.last_bulk = {"id": batch, "indices": changed} if changed else None
             save_document(doc, cfg)
-            return {"confirmed": changed}
+            return {"confirmed": changed, "batch": doc.last_bulk["id"] if changed else None}
+
+    def undo_one(doc: Document, i: int, batch: str | None = None) -> str:
+        """Undo the human decision on one value. Appends to the audit log; never removes entries."""
+        m = doc.measurements[i]
+        old = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
+        if m.status == "corrected":
+            action = "revert"
+            for k, v in (m.extracted or {}).items():
+                setattr(m, k, v)
+            m.extracted = None
+        elif m.status == "confirmed":
+            action = "unconfirm"
+        else:
+            raise HTTPException(409, "There is nothing to undo for this value.")
+        m.flag_acknowledged = None
+        m.status = computed_status(m, doc, d)
+        new = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
+        audit.append(audit_path, action, doc.id, i, m.raw_name, old, new, {"batch": batch} if batch else None)
+        return action
+
+    @app.post("/api/documents/{doc_id}/measurements/{index}/undo")
+    def undo(doc_id: str, index: int):
+        with lock:
+            doc = doc_or_404(doc_id)
+            if not 0 <= index < len(doc.measurements):
+                raise HTTPException(404, "Unknown measurement.")
+            action = undo_one(doc, index)
+            if doc.last_bulk and index in doc.last_bulk["indices"]:
+                rest = [i for i in doc.last_bulk["indices"] if i != index]
+                doc.last_bulk = {"id": doc.last_bulk["id"], "indices": rest} if rest else None
+            save_document(doc, cfg)
+            return {"action": action, "measurement": doc.measurements[index].model_dump(mode="json")}
+
+    @app.post("/api/documents/{doc_id}/undo-bulk")
+    def undo_bulk(doc_id: str, body: BulkUndo):
+        """Undo the last bulk confirmation: every value it confirmed that is still confirmed."""
+        with lock:
+            doc = doc_or_404(doc_id)
+            if not doc.last_bulk or doc.last_bulk["id"] != body.batch:
+                raise HTTPException(409, "This action can no longer be undone.")
+            undone = [i for i in doc.last_bulk["indices"] if doc.measurements[i].status == "confirmed"]
+            for i in undone:
+                undo_one(doc, i, body.batch)
+            doc.last_bulk = None
+            save_document(doc, cfg)
+            return {"undone": undone}
 
     def comparison(before: str, after: str) -> dict:
         from labsheet.compare import compare

@@ -155,7 +155,9 @@ td.status .pill { margin-right: 0; }
 /* Reasons under the selected row */
 #values tr.reason td { white-space: normal; background: var(--active-bg); border-left: 3px solid var(--focus);
   padding: 0 var(--s2) var(--s2) var(--s4); font-size: 12px; color: var(--error-text); }
-#values tr.reason ul { margin: 0; padding-left: var(--s4); }
+#values tr.reason ul { margin: 0; padding-left: var(--s4); flex: 1; }
+#values .reason-body { display: flex; align-items: flex-start; gap: var(--s3); }
+#values .reason-body button.undo { font-size: 12px; padding: 0 var(--s2); color: var(--text); }
 td input {
   width: 100%; min-width: 0; font: inherit; padding: 0 var(--s1);
   border: 1px solid var(--focus); border-radius: var(--radius); background: var(--surface);

@@ -335,13 +335,16 @@ def merge(outputs: list[ExtractionOutput | None], d: Dictionary, pages: list[Pag
 STATUS_ORDER = {"critical": 0, "needs_review": 1, "auto_ok": 2, "corrected": 3, "confirmed": 4}
 
 
+def computed_status(m: Measurement, doc: Document, d: Dictionary) -> str:
+    """Status from the checks alone, before any human decision."""
+    if is_critical(m, d):
+        return "critical"
+    if m.flags or doc.doc_flags:
+        return "needs_review"
+    return "auto_ok"
+
+
 def assign_statuses(doc: Document, d: Dictionary) -> None:
     for m in doc.measurements:
-        if m.status in ("confirmed", "corrected"):
-            continue
-        if is_critical(m, d):
-            m.status = "critical"
-        elif m.flags or doc.doc_flags:
-            m.status = "needs_review"
-        else:
-            m.status = "auto_ok"
+        if m.status not in ("confirmed", "corrected"):
+            m.status = computed_status(m, doc, d)

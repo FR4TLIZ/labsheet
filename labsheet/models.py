@@ -61,6 +61,8 @@ class Measurement(BaseModel):
     status: Status = "auto_ok"
     # For decisions on a flagged document: did the reviewer confirm checking it against the original?
     flag_acknowledged: bool | None = None
+    # The model's extraction, kept at the first correction so that "revert" can restore it.
+    extracted: dict | None = None
     # Value seen by the second extraction pass, kept for the review screen.
     alt_value_raw: str | None = None
     alt_unit_raw: str | None = None
@@ -87,6 +89,8 @@ class Document(BaseModel):
     input_sent_to_model: Literal["text", "image+ocr"] | None = None
     usage: list[Usage] = Field(default_factory=list)
     processing_s: float = 0.0
+    # Last bulk confirmation (A, "Confirm all values"), so that it can be undone at once.
+    last_bulk: dict | None = None  # {"id": str, "indices": [int, ...]}
 
 
 # ---------------------------------------------------------------------------
