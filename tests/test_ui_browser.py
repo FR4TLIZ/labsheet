@@ -223,7 +223,7 @@ ALWAYS = ["Status", "Parameter", "As printed", "Canonical"]
 
 def visible_columns(page) -> dict[str, float]:
     return page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#values thead th')]
-        .filter(th => th.offsetParent !== null && th.getBoundingClientRect().width > 0)
+        .filter(th => th.offsetParent !== null && th.getBoundingClientRect().width > 0 && th.textContent.trim())
         .map(th => [th.textContent.trim(), th.getBoundingClientRect().width]))""")
 
 
@@ -248,7 +248,7 @@ def test_parameter_column_is_always_visible(browser, live, panel):
 
 def test_narrow_panel_drops_reference_then_unit(browser, live):
     seen = []
-    for panel in (900, 600, 480):
+    for panel in (900, 650, 480):
         page = open_doc(browser, live, "text", width=window_for_panel(panel))
         seen.append(set(visible_columns(page)))
     assert seen[0] == {*ALWAYS, "Unit", "Reference"}
@@ -256,10 +256,13 @@ def test_narrow_panel_drops_reference_then_unit(browser, live):
     assert seen[2] == set(ALWAYS)
 
 
-def test_all_columns_fit_at_1280(browser, live):
-    page = open_doc(browser, live, "text", width=1280)
+def test_all_columns_fit_at_1440_and_reference_goes_first_at_1280(browser, live):
+    page = open_doc(browser, live, "text", width=1440)
     cols = visible_columns(page)
     assert set(cols) == {*ALWAYS, "Unit", "Reference"} and cols["Parameter"] >= 140
+    page = open_doc(browser, live, "text", width=1280)
+    cols = visible_columns(page)
+    assert set(cols) == {*ALWAYS, "Unit"} and cols["Parameter"] >= 140
 
 
 # ---------------------------------------------------------------------------- no truncated values or units
@@ -732,3 +735,41 @@ def test_column_hiding_still_works_with_stored_widths(browser, live):
     cols = visible_columns(page)
     assert set(cols) == set(ALWAYS) and cols["Parameter"] >= 140 - 1
     context.close()
+
+
+# ---------------------------------------------------------------------------- inline Undo
+
+
+def test_undo_is_in_the_row_and_no_sub_row_without_reasons(browser, live):
+    _, docs = live
+    doc = docs["mixed"]
+    page = open_doc(browser, live, "mixed")
+    page.keyboard.press("Escape")
+    press_toggle(page, "OK")
+    page.keyboard.press("Enter")  # confirm the first OK value
+    page.wait_for_timeout(300)
+    press_toggle(page, "OK")
+    press_toggle(page, "Confirmed")
+    row = page.locator("#values tbody tr.selected")
+    assert row.locator("td.c-status").inner_text().strip() == "Confirmed"
+    undo = row.locator("td.c-actions button.undo")
+    assert undo.is_visible() and undo.bounding_box()["y"] < row.bounding_box()["y"] + row.bounding_box()["height"]
+    assert page.locator("#values tbody tr.reason").count() == 0  # no reasons, so no sub-row
+    page.keyboard.press("Escape")  # all rows; the confirmed row is no longer the only one
+    other = page.locator("#values tbody tr:not(.reason):not(.selected)").first
+    assert other.locator("button.undo").count() == 0 or not other.locator("button.undo").is_visible()
+    undo = page.locator("#values tbody tr", has=page.locator("td.c-status", has_text="Confirmed")).locator("button.undo")
+    page.mouse.move(0, 0)
+    page.locator("#values tbody tr", has=page.locator("td.c-status", has_text="Confirmed")).hover()
+    assert undo.is_visible()
+    undo.click()
+    page.wait_for_timeout(300)
+    assert "confirmed" not in api_statuses(page, doc.id)
+
+
+def test_reasons_still_show_in_a_sub_row(browser, live):
+    page = open_doc(browser, live, "mixed")
+    page.keyboard.press("Escape")
+    press_toggle(page, "Review")
+    assert page.locator("#values tbody tr.reason").count() == 1
+    assert page.locator("#values tbody tr.reason button").count() == 0

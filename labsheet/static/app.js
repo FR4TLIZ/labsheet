@@ -415,6 +415,20 @@ function renderTable() {
     tr.append(cell(disp.unit || "", "c-unit"));
     tr.append(cell(m.value_canonical !== null ? `${num(m.value_canonical, disp.decimals)} ${disp.canonical_unit || ""}` : "", "num c-canonical"));
     tr.append(cell(disp.reference, "c-ref"));
+    // Undo sits in the row itself (shown for the selected row and on hover).
+    const actions = el("td", undefined, "c-actions");
+    if (["confirmed", "corrected"].includes(m.status)) {
+      const undo = el("button", "Undo", "undo");
+      undo.type = "button";
+      undo.title = "Undo this decision (U)";
+      undo.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        select(pos);
+        undoSelected().catch((e) => message(sentence(e.message), "error"));
+      });
+      actions.append(undo);
+    }
+    tr.append(actions);
     tr.addEventListener("click", () => select(pos));
     tbody.append(tr);
   });
@@ -491,7 +505,8 @@ const colKey = (th) => [...th.classList].find((c) => c.startsWith("c-"));
 const colMin = (key) => (key === "c-status" ? state.statusWidth || COL_MIN : COL_MIN);
 
 const DEFAULT_COL = { "c-printed": 84, "c-unit": 84, "c-canonical": 116, "c-ref": 76 };
-const PARAM_ROOM = PARAM_MIN + 4;  // the 3px status bar of the row takes a little of the table width
+const PARAM_ROOM = PARAM_MIN + 4;
+const ACTIONS_W = 60;  // the Undo column  // the 3px status bar of the row takes a little of the table width
 const colWidth = (key) => (key === "c-status"
   ? Math.max(state.statusWidth || COL_MIN, state.layout.cols[key] || 0)
   : Math.max(COL_MIN, state.layout.cols[key] || DEFAULT_COL[key]));
@@ -504,7 +519,7 @@ function applyColumns() {
   const panel = $("panel");
   const pcs = getComputedStyle(panel);
   const available = panel.clientWidth - parseFloat(pcs.paddingLeft) - parseFloat(pcs.paddingRight);
-  const base = ["c-status", "c-printed", "c-canonical"].reduce((sum, k) => sum + colWidth(k), 0);
+  const base = ACTIONS_W + ["c-status", "c-printed", "c-canonical"].reduce((sum, k) => sum + colWidth(k), 0);
   const withUnit = base + colWidth("c-unit");
   const hideRef = withUnit + colWidth("c-ref") + PARAM_ROOM > available;
   const hideUnit = hideRef && withUnit + PARAM_ROOM > available;
@@ -512,7 +527,7 @@ function applyColumns() {
   table.classList.toggle("hide-unit", hideUnit);
   const shown = RESIZABLE.filter((k) => !(k === "c-ref" && hideRef) && !(k === "c-unit" && hideUnit));
   const widths = Object.fromEntries(shown.map((k) => [k, colWidth(k)]));
-  let deficit = Object.values(widths).reduce((a, b) => a + b, 0) + PARAM_ROOM - available;
+  let deficit = ACTIONS_W + Object.values(widths).reduce((a, b) => a + b, 0) + PARAM_ROOM - available;
   for (const k of [...shown].sort((a, b) => widths[b] - widths[a])) {
     if (deficit <= 0) break;
     const shrink = Math.min(deficit, widths[k] - colMin(k));
@@ -521,12 +536,13 @@ function applyColumns() {
   for (const th of table.tHead.rows[0].cells) {
     const key = colKey(th);
     if (key in widths) th.style.width = `${widths[key]}px`;
+    if (key === "c-actions") th.style.width = `${ACTIONS_W}px`;
   }
 }
 
 function setupColumnHandles() {
   for (const th of $("values").tHead.rows[0].cells) {
-    if (th.querySelector(".col-resize")) continue;
+    if (th.querySelector(".col-resize") || th.classList.contains("c-actions")) continue;
     const handle = el("span", undefined, "col-resize");
     handle.title = "Drag to resize, double click to fit";
     th.append(handle);
@@ -701,8 +717,7 @@ function select(pos) {
   for (const r of tbody.rows) r.classList.toggle("selected", Number(r.dataset.pos) === state.sel);
   const row = rowAt(state.sel);
   const why = reasonsFor(state.order[state.sel]);
-  const reviewed = ["confirmed", "corrected"].includes(state.doc.measurements[state.order[state.sel]].status);
-  if (row && (why.length || reviewed)) {
+  if (row && why.length) {
     const tr = el("tr", undefined, `reason ${row.classList.contains("critical") ? "critical" : ""}`);
     const td = el("td");
     td.colSpan = row.cells.length;
@@ -710,16 +725,6 @@ function select(pos) {
     const list = el("ul");
     for (const w of why) list.append(el("li", w));
     wrap.append(list);
-    if (reviewed) {
-      const undo = el("button", "Undo", "undo");
-      undo.type = "button";
-      undo.title = "Undo this decision (U)";
-      undo.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        undoSelected().catch((e) => message(sentence(e.message), "error"));
-      });
-      wrap.append(undo);
-    }
     td.append(wrap);
     tr.append(td);
     row.after(tr);
