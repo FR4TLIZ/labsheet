@@ -107,9 +107,15 @@ td { padding: var(--s1) var(--s2); border-bottom: 1px solid var(--line-soft); ve
 #values tbody td:first-child { border-left: 3px solid var(--row-status); }
 td.status { white-space: nowrap; }
 td.status .pill { margin-right: 0; }
-tr.selected td { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* Selection: the whole row, light blue with a blue bar; no borders around single cells. */
+#values tbody tr.selected { --row-status: var(--focus); background: var(--active-bg); }
+#values tbody tr { cursor: pointer; }
 td.flags { font-size: 12px; color: var(--error-text); }
-td input { width: 90px; font: inherit; }
+td input {
+  width: 100%; min-width: 0; font: inherit; padding: 0 var(--s1);
+  border: 1px solid var(--focus); border-radius: var(--radius); background: var(--surface);
+}
+td input:focus { outline: none; border-width: 2px; padding: 0 3px; }
 #compare { flex-direction: column; padding: var(--s3) var(--s4); overflow: auto; }
 .compare-controls { display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap; margin-bottom: var(--s2); }
 #cmp-note { margin: var(--s2) 0; color: var(--error-text); }
