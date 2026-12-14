@@ -214,3 +214,24 @@ censored values, formula injection, CSV/XLSX content) plus an API export test. 1
 All milestones M1-M6 are done; 160 tests pass (`uv run pytest`, no API calls). Commits are on
 `dev`, nothing was pushed. Evaluation spend: 11.79 PLN for the full run (cap 20 PLN), about
 14.4 PLN for the whole session including development checks and the 10-document test run.
+
+## UI rework after review (done)
+
+Twelve changes to the review screen and the before/after sheet, one commit each: full-height layout
+with CSS variables and a 4/8/12/16/24 px spacing scale; status as a small label plus a 3px bar;
+whole-row selection; per-analyte `display_decimals` in `data/analytes.yaml` for every computed
+value; "As printed" values, superscript units, canonical names with the document's name below;
+readable labels (OK, Review, Critical, Confirmed, Corrected; PDF, Scan, Photo) and full-sentence
+messages; no dashes; the review table fits from 1280px with reasons under the selected row; a
+reason for every Review and Critical value (critical thresholds, document flags); one message area
+(success hides after 4 s, errors stay until closed); an empty state with "Load sample documents";
+a one-line before/after toolbar with out-of-range notes instead of the range and direction columns.
+
+- Sample results: the six files in `data/examples/` were extracted once with the default
+  configuration (0.93 PLN, 0 silent errors, the injection was not followed) and stored in
+  `data/examples/results/` (document JSON and page images reduced to 1000px / 256 colours,
+  452 KB in total). Loading them makes no model call.
+- README screenshots replaced; uv is the main way to run the demo, Docker is marked untested and
+  experimental (also in SECURITY.md).
+- Tests: 178 passed. The CSV/XLSX export keeps its columns (including direction and in-range),
+  only the on-screen sheet dropped them.
