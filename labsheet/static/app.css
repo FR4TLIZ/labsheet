@@ -29,6 +29,7 @@
   --ok: #c6f6d5;
   --ok-text: #22543d;
   --confirmed: #2f855a;
+  --on-status: #fff;  /* text on a filled status label */
   --corrected: #2b6cb0;
   /* Feedback */
   --success-bg: #f0fff4;
@@ -69,11 +70,11 @@ main { flex: 1; min-height: 0; display: flex; }
 #doc-list .file { font-weight: 600; }
 #doc-list .meta { font-size: 12px; color: var(--text-muted); }
 .pill { display: inline-block; font-size: 11px; padding: 0 var(--s2); border-radius: var(--radius); margin-right: var(--s1); }
-.pill.critical { background: var(--critical); color: #fff; }
-.pill.needs_review { background: var(--review); color: #fff; }
+.pill.critical { background: var(--critical); color: var(--on-status); }
+.pill.needs_review { background: var(--review); color: var(--on-status); }
 .pill.auto_ok { background: var(--ok); color: var(--ok-text); }
-.pill.confirmed { background: var(--confirmed); color: #fff; }
-.pill.corrected { background: var(--corrected); color: #fff; }
+.pill.confirmed { background: var(--confirmed); color: var(--on-status); }
+.pill.corrected { background: var(--corrected); color: var(--on-status); }
 #messages {
   flex: none; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s4);
   border-bottom: 1px solid var(--line); background: var(--surface); color: var(--text-soft);
@@ -150,7 +151,7 @@ td input {
   width: 100%; min-width: 0; font: inherit; padding: 0 var(--s1);
   border: 1px solid var(--focus); border-radius: var(--radius); background: var(--surface);
 }
-td input:focus { outline: none; border-width: 2px; padding: 0 3px; }
+td input:focus { outline: none; border-color: var(--header-bg); }
 #compare { flex-direction: column; padding: var(--s3) var(--s4); overflow: auto; }
 .compare-controls { display: flex; gap: var(--s3); align-items: center; flex-wrap: nowrap; margin-bottom: var(--s3); }
 .compare-controls label { white-space: nowrap; }
