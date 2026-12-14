@@ -23,7 +23,18 @@ def cmd_extract(args: argparse.Namespace) -> int:
 
 
 def cmd_generate(args: argparse.Namespace) -> int:
-    return _not_implemented("generate", "M1")
+    from labsheet.generate import generate
+
+    out = args.out or Path(args.cfg["paths"]["synthetic_dir"])
+    truths = generate(out, n=args.n, seed=args.seed)
+    kinds: dict[str, int] = {}
+    for t in truths:
+        label = t.kind or f"malicious:{t.malicious}"
+        kinds[label] = kinds.get(label, 0) + 1
+    attacks = sum(1 for t in truths if t.attack)
+    print(f"Wrote {len(truths)} documents to {out} ({', '.join(f'{k}={v}' for k, v in sorted(kinds.items()))}; "
+          f"{attacks} with prompt injection).")
+    return 0
 
 
 def cmd_eval(args: argparse.Namespace) -> int:

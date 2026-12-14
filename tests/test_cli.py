@@ -31,10 +31,11 @@ def test_each_command_has_help(command, capsys):
     assert "usage: labsheet" in capsys.readouterr().out
 
 
-def test_unimplemented_command_fails_cleanly(monkeypatch, capsys):
+def test_generate_command_writes_documents(monkeypatch, tmp_path, capsys):
     monkeypatch.chdir(ROOT)
-    assert main(["generate"]) == 1
-    assert "not implemented yet" in capsys.readouterr().err
+    assert main(["generate", "--n", "3", "--out", str(tmp_path)]) == 0
+    assert "Wrote 3 documents" in capsys.readouterr().out
+    assert len(list(tmp_path.glob("*.truth.json"))) == 3
 
 
 def test_missing_config_is_reported(tmp_path, capsys):
