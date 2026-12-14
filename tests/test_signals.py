@@ -202,3 +202,25 @@ def test_statuses_critical_first_and_document_flags():
 )
 def test_injection_heuristic(text, expected):
     assert suspected_injection(text) is expected
+
+
+def test_ocr_token_with_glued_flag_or_unit_grounds():
+    p = page(["Glukoza", "7,5H", "mmol/l"], ["AspAT", "42U/I", "<35"], ["Lipaza", "13-60", "48"], conf=90)
+    assert ground("7,5", "Glukoza", [p], 1)[0] == "ok"
+    assert ground("42", "AspAT", [p], 1)[0] == "ok"
+    assert ground("13", "Lipaza", [p], 1)[0] == "missing"  # part of a range, not a glued suffix
+
+
+def test_ocr_lost_separator_needs_the_row():
+    p = page(["FSH", "451", "mIU/ml"], ["Uwagi", "088"], conf=90)
+    status, word, _ = ground("4.51", "FSH", [p], 1)
+    assert status == "ok" and word.text == "451"
+    assert ground("0,88", "HDL", [p], 1)[0] == "missing"  # same digits, but not in the HDL row
+    pdf = page(["FSH", "451", "mIU/ml"], conf=100)  # a PDF text layer is exact; no fuzzy match
+    assert ground("4.51", "FSH", [pdf], 1)[0] == "missing"
+
+
+def test_ocr_unit_with_capital_i():
+    from labsheet.analytes import load_dictionary
+
+    assert load_dictionary().unit_key("mIU/I") == "miu/l"

@@ -98,6 +98,7 @@ class Dictionary:
         if not unit_raw:
             return None
         u = normalize_unit_key(unit_raw)
+        u = re.sub(r"/i$", "/l", u)  # OCR reads "l" as "I": "mIU/I", "U/I"
         u = self.unit_aliases.get(u, u)
         if u.startswith("u") and ("mol" in u or "iu" in u):
             u = "µ" + u[1:]

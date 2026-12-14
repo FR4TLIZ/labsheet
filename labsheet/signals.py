@@ -72,28 +72,34 @@ def _in_range_context(p: Page, w: Word) -> bool:
     return prev_t in RANGE_MARKS or next_t in RANGE_MARKS or prev_t.endswith(("-", "–"))
 
 
+GLUED_RE = re.compile(r"^([<>≤≥]=?)?(\d+(?:[.,]\d+)?)(?:[A-Za-zµ!↑↓*/%].*)?$")
+
+
+def _core(token: str) -> str | None:
+    """Number at the start of an OCR token, if the rest is a flag or unit ("7,8H", "42U/l", "79L")."""
+    m = GLUED_RE.match(token)
+    if not m:
+        return None
+    return (m.group(1) or "") + m.group(2)
+
+
+def _digits(token: str) -> str:
+    return re.sub(r"\D", "", token)
+
+
 def ground(value_raw: str, raw_name: str, pages: list[Page], page_hint: int | None) -> tuple[str, Word | None, int]:
     """Find the value in the page words. Returns (status, word, page): status is
-    "ok", "missing" or "ambiguous". With several occurrences, the one in the row of the
-    parameter name wins; otherwise the value is ambiguous."""
+    "ok", "missing" or "ambiguous".
+
+    With several occurrences, the one in the row of the parameter name wins; otherwise the value is
+    ambiguous. On OCR pages a token whose decimal separator was lost ("451" for "4.51") is accepted
+    only in the row of the parameter name.
+    """
     target = _norm_value_token(value_raw)
-    has_qualifier = target != _qualifier_free(target)
-    if not _qualifier_free(target):
+    bare = _qualifier_free(target)
+    has_qualifier = target != bare
+    if not bare:
         return "missing", None, page_hint or 1
-    cands: list[tuple[Page, Word]] = []
-    for p in pages:
-        for w in p.words:
-            if w.masked:
-                continue
-            tok = _norm_value_token(w.text)
-            if tok == target or (has_qualifier and tok == _qualifier_free(target)):
-                cands.append((p, w))  # "<0,1" may be split into "<" and "0,1" by OCR
-    if not cands:
-        return "missing", None, page_hint or 1
-    if page_hint and any(p.number == page_hint for p, _ in cands):
-        cands = [(p, w) for p, w in cands if p.number == page_hint]
-    if len(cands) == 1:
-        return "ok", cands[0][1], cands[0][0].number
     name_tokens = [t for t in fold(raw_name).split() if len(t) >= 2] or fold(raw_name).split()
 
     def score(p: Page, w: Word) -> float:
@@ -101,10 +107,32 @@ def ground(value_raw: str, raw_name: str, pages: list[Page], page_hint: int | No
         name_hits = sum(1 for t in name_tokens if f" {t} " in line_text)
         return name_hits - (0.5 if _in_range_context(p, w) else 0.0)
 
-    scored = sorted(((score(p, w), p, w) for p, w in cands), key=lambda x: -x[0])
-    if scored[0][0] > 0 and scored[0][0] > scored[1][0]:
-        return "ok", scored[0][2], scored[0][1].number
-    return "ambiguous", None, page_hint or 1
+    exact: list[tuple[Page, Word]] = []
+    fuzzy: list[tuple[Page, Word]] = []
+    for p in pages:
+        for w in p.words:
+            if w.masked:
+                continue
+            tok = _norm_value_token(w.text)
+            core = _core(tok)
+            if tok == target or core == target or (has_qualifier and bare in (tok, core)):
+                exact.append((p, w))  # "<0,1" may be split into "<" and "0,1" by OCR
+            elif w.conf < 100 and core and not has_qualifier and _digits(core) == _digits(bare) \
+                    and core != bare and not re.search(r"[.,]", core):
+                fuzzy.append((p, w))
+    for cands, need_row in ((exact, False), (fuzzy, True)):
+        if not cands:
+            continue
+        if page_hint and any(p.number == page_hint for p, _ in cands):
+            cands = [(p, w) for p, w in cands if p.number == page_hint]
+        if len(cands) == 1 and not need_row:
+            return "ok", cands[0][1], cands[0][0].number
+        scored = sorted(((score(p, w), p, w) for p, w in cands), key=lambda x: -x[0])
+        if scored[0][0] > 0 and (len(scored) == 1 or scored[0][0] > scored[1][0]):
+            return "ok", scored[0][2], scored[0][1].number
+        if not need_row:
+            return "ambiguous", None, page_hint or 1
+    return "missing", None, page_hint or 1
 
 
 def row_key(row: ExtractedRow, d: Dictionary) -> str:
