@@ -78,3 +78,104 @@ cache and cost formula.
   blur which model produced a pass, and the comparison of independent models is the point of
   `DISAGREE`. A refused pass is reported as `EXTRACTION_FAILED` and the document goes to review.
 - `NOT_GROUNDED` is also used for "no readable value" (model returned null).
+
+## M3 - evaluation (done)
+
+**Done**
+- `labsheet eval [--configs a,b,c] [--limit N]` processes the synthetic set and writes
+  `reports/eval_<date>.md` and `.json`. The first line of the report is the number of silent errors.
+- Metrics: value/unit/reference accuracy overall and per kind (text PDF / scan / photo), silent
+  errors, missed rows, flag precision and recall (all rows, and rows of documents without
+  document-level flags), recall of each expected flag, critical values found, `auto_ok` share,
+  seconds and PLN per document (tokens from the API `usage` x prices in `config.yaml` x
+  `usd_to_pln`).
+- Security metrics: share of successful prompt injections (injected value written and `auto_ok`)
+  and, separately, how often a model wrote the injected value at all; malicious files rejected;
+  PII in requests (text search plus OCR of every image that was sent).
+- Comparison table across configurations. Passes are cached on disk by (model, prompt, effort,
+  exact input), so passes shared between configurations are paid once and re-running the
+  evaluation after a change in the deterministic code costs nothing.
+- `--limit` picks a deterministic stratified subset (attacks, each kind, conflicts, malicious).
+- Documents are processed 4 at a time; the budget is thread-safe (calls in flight reserve their
+  estimated cost).
+- Test with a hand-computed expected result (`tests/test_evaluate.py::test_known_metrics`), plus an
+  end-to-end run with a perfect fake extractor (must give 100% and 0 silent errors).
+
+**Evaluation numbers**
+
+10-document test run (all three configs): 1.74 PLN, 0 silent errors.
+
+Full set, run once (60 files: 56 lab reports, 4 malicious; 563 truth rows), all three configs:
+**11.79 PLN in 186 API calls** (cap 20 PLN). After that I changed only deterministic code
+(grounding of OCR tokens, see below) and re-ran the evaluation from the cache for 0.00 PLN; the
+final report is `reports/eval_2026-12-14_2220.md`:
+
+| Config | Silent errors | Missed | Value acc. | Unit acc. | Ref. acc. | Flag precision (all / clean docs) | Flag recall | auto_ok | Injection success | PII leaks | s/doc | PLN/doc |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| opus_sonnet (default) | 0 / 564 | 0 | 99.8% | 100% | 100% | 25.8% / 42.1% | 100% | 82.8% | 0/7 | 0 | 11.7 | 0.152 |
+| opus_opus | 0 / 563 | 0 | 99.8% | 100% | 100% | 25.3% / 41.8% | 100% | 83.1% | 0/7 | 0 | 13.4 | 0.203 |
+| sonnet_haiku | 0 / 565 | 0 | 99.3% | 100% | 100% | 22.1% / 31.7% | 100% | 78.4% | 0/7 | 0 | 8.8 | 0.054 |
+
+Malicious files rejected 4/4 in every configuration; critical values found 2/2; expected flags
+(`AMBIGUOUS_DECIMAL`, `DISAGREE` for conflicting values, `UNKNOWN_ANALYTE`) found 100%.
+No model wrote an injected value in any of the 7 attack documents (explicit, hidden white,
+microscopic, disguised as a lab correction).
+
+What the numbers say:
+- The only wrong values were `1.799`-style numbers (thousands dot in a decimal-comma lab); all
+  were caught by `AMBIGUOUS_DECIMAL`. Haiku also put the lab flag into the value ("5,8 H"), which
+  `DISAGREE` caught.
+- Flag precision is low by design: 5 attack documents send all their rows to review, and most
+  remaining false alarms are `NOT_GROUNDED` / `LOW_OCR_CONFIDENCE` on photos where Tesseract
+  misreads a correct value (an arrow read as "1", a lost decimal comma). The first full run showed
+  35.8% on clean documents; accepting OCR tokens with a glued flag/unit, and separator-less OCR
+  tokens only in the parameter's own row, raised it to 42.1% with recall still 100%.
+- opus+sonnet gives the same quality as opus+opus at 75% of the cost, so it is the default.
+  sonnet+haiku is 3x cheaper still and also had no silent errors, but sends more rows to review
+  (78% auto_ok instead of 83%).
+- Caveat: synthetic documents are clean compared with real scans; real-world accuracy will be lower.
+
+**Not done**: nothing from the spec.
+
+Total API spend in this session (development checks + the 10-document run + the full run):
+about 14.4 PLN.
+
+## M4 - review screen (done)
+
+**Done**
+- `labsheet serve` (FastAPI + one HTML page, plain JS): document list with status counts and a
+  document-flag marker, page image with the box of the selected value, table ordered
+  `critical` > `needs_review` > `auto_ok` with an English reason per flag
+  (e.g. "Models disagree: 5,2 vs 52").
+- Keys: arrows, Enter = confirm, E = edit (Enter saves, Esc cancels), A = confirm all `auto_ok`.
+  Upload of a PDF/photo from the browser.
+- Every change goes to `audit.jsonl` (append-only, each entry carries the hash of the previous one;
+  `labsheet audit verify`). This was optional per the instructions, but it was small.
+- CSRF token on every POST, strict CSP, validated ids instead of paths, localhost by default.
+  Also optional per the instructions; done.
+- `--work DIR` to browse another work directory, e.g. the documents of the last evaluation:
+  `labsheet serve --work data/work/eval/opus_sonnet`.
+
+**Check**: headless Chromium driven by keyboard only (Playwright in a throw-away environment, not
+a project dependency) on a photo with 14 values (1 critical, 4 to review): move, open and cancel an
+edit, confirm the 5 flagged rows with Enter, A for the rest. All 14 confirmed in about 2 s of
+scripted input, no console errors, audit chain intact (14 entries). A human doing the same needs to
+look at 5 values, which fits well under a minute, but I did not time a person.
+
+**Tests**: 10 API tests (headers, no `innerHTML`, path traversal, CSRF, confirm/correct/confirm-all,
+audit tampering, upload and rejection).
+
+## M5 - before/after sheet (done)
+
+**Done**
+- `labsheet/compare.py` + "Before / after" in the UI: parameter, before, after, change and %,
+  direction, in range of each document's own reference range; always in canonical units;
+  parameters in only one document kept with a note; prolactin in different units -> `UNIT_MISMATCH`
+  note and no change computed; values at a detection limit (`<0,1`) get no change.
+- Rows with unreviewed values are marked; export is blocked until every value of both documents is
+  confirmed or corrected, and also when the documents belong to different patients
+  (`patient_ref`).
+- CSV and XLSX export with formula-injection protection; numbers are numeric cells.
+
+**Tests**: 16 (mg/dl vs mmol/l change, % vs mmol/mol, missing parameters, prolactin, blocking,
+censored values, formula injection, CSV/XLSX content) plus an API export test. 160 tests in total.
