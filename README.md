@@ -15,28 +15,39 @@ interpret results medically and writes nothing to patients.
 
 ## Quick start
 
-With Docker (Tesseract and WeasyPrint included), from the repository root:
+Requires Python 3.12, [uv](https://docs.astral.sh/uv/), `tesseract` with the `pol` language data,
+and Pango (for WeasyPrint, used only by the synthetic data generator).
 
 ```sh
-export ANTHROPIC_API_KEY=...   # only needed for extraction; the key is never written to disk
-docker compose up --build      # then open http://127.0.0.1:8000
+uv sync
+uv run labsheet serve                # review UI on http://127.0.0.1:8000
 ```
 
-Upload a file from `data/examples/` (synthetic text PDFs, scans and a photo; one has a prompt
-injection). The server is published on 127.0.0.1 only.
+The empty screen has a **Load sample documents** button: it loads the synthetic files in
+`data/examples/` with their stored extraction results, so you can try the review screen and the
+before/after sheet without an API key and without any model call.
 
-Without Docker (needs Python 3.12, [uv](https://docs.astral.sh/uv/), `tesseract` with the `pol`
-language data, and Pango for WeasyPrint):
+To process your own files, sign in first:
 
 ```sh
 ant auth login                       # or set ANTHROPIC_API_KEY (see .env.example)
-uv run labsheet serve                # review UI on http://127.0.0.1:8000
 uv run labsheet extract data/examples/doc005.jpg   # one file -> Document JSON
 uv run labsheet generate --n 60      # synthetic set with ground truth in data/synthetic/
 uv run labsheet eval --configs opus_sonnet,opus_opus,sonnet_haiku   # report in reports/
 uv run labsheet serve --work data/work/eval/opus_sonnet             # review the evaluated set
 uv run labsheet audit verify         # check the audit log hash chain
-uv run pytest                        # 160 tests, no API calls
+uv run pytest                        # 178 tests, no API calls
+```
+
+### Docker (untested, experimental)
+
+A `Dockerfile` and `compose.yaml` are included (Tesseract and Pango in the image, non-root user,
+read-only root filesystem, port published on 127.0.0.1 only), but the image has **not been built
+or run yet**. Treat it as a starting point:
+
+```sh
+export ANTHROPIC_API_KEY=...   # only needed for extraction; the key is never written to disk
+docker compose up --build      # then open http://127.0.0.1:8000
 ```
 
 Authentication is left to the `anthropic` SDK: locally `ant auth login` (a short-lived token, no

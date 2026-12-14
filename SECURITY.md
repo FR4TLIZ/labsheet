@@ -74,8 +74,8 @@ The evaluation reports PII found in requests, including an OCR check of every im
 
 ### 4. Web interface ([`labsheet/server.py`](labsheet/server.py), [`labsheet/static/`](labsheet/static))
 
-- Listens on `127.0.0.1` by default (the Docker setup publishes the port on the host's loopback
-  only).
+- Listens on `127.0.0.1` by default (the experimental, untested Docker setup publishes the port on
+  the host's loopback only).
 - All text from documents and the model is inserted with `textContent`, never `innerHTML`; the
   Content-Security-Policy allows scripts and styles only from the app itself (no inline scripts).
   Also `X-Frame-Options: DENY`, `nosniff`, `no-referrer`, `no-store`.
@@ -113,7 +113,7 @@ reserve their estimated cost, and the run stops with a message when the limit wo
   `ant auth login` locally, or `ANTHROPIC_API_KEY` in the environment. The code never asks for a
   key, never stores it and never logs it.
 - A gitleaks pre-commit hook and CI step (`.pre-commit-config.yaml`, `.github/workflows/ci.yml`).
-- Container: non-root user, read-only root filesystem with writable volumes only for the work
+- Container (experimental, not built or run yet): non-root user, read-only root filesystem with writable volumes only for the work
   directory and reports, no build tools in the image.
 
 ## Risks that remain
