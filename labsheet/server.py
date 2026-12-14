@@ -68,6 +68,10 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
     def index():
         return FileResponse(STATIC / "index.html", media_type="text/html")
 
+    @app.get("/favicon.ico")
+    def favicon():
+        return Response(status_code=204)
+
     @app.get("/static/{name}")
     def static(name: str):
         allowed = {"app.js": "text/javascript", "app.css": "text/css"}

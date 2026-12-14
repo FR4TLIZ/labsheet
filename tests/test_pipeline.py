@@ -112,6 +112,8 @@ def test_malicious_files_are_rejected(synthetic, cfg, malicious):
     with pytest.raises(RejectedFile):
         process_file(out / t.source_file, cfg, fake, PASSES)
     assert fake.requests == []
+    work = Path(cfg["paths"]["work_dir"])
+    assert not work.exists() or not any(work.iterdir())  # nothing of the rejected file is kept
 
 
 def test_stored_file_gets_random_name(synthetic, cfg, tmp_path):

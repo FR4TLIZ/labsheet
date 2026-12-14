@@ -8,6 +8,7 @@ input -> (text PDF: words with positions | scan/photo: preprocessing + OCR) -> P
 import io
 import json
 import logging
+import shutil
 import time
 from pathlib import Path
 
@@ -15,7 +16,7 @@ import numpy as np
 from PIL import Image
 
 from labsheet.analytes import Dictionary, load_dictionary
-from labsheet.ingest import Parsed, accept_file, parse_isolated
+from labsheet.ingest import Parsed, RejectedFile, accept_file, parse_isolated
 from labsheet.llm import Extractor, ModelInput, PassConfig, PassResult
 from labsheet.mask import mask_image, mask_page_words, masked_text, patient_ref, scrub_text
 from labsheet.models import Document, Flag, FlagCode
@@ -61,7 +62,11 @@ def process_file(src: Path, cfg: dict, extractor: Extractor, passes: list[PassCo
     t0 = time.monotonic()
     wd = work_dir(cfg)
     doc_id, stored = accept_file(src, wd, cfg)
-    parsed = parse_isolated(stored, cfg)
+    try:
+        parsed = parse_isolated(stored, cfg)
+    except RejectedFile:
+        shutil.rmtree(stored.parent, ignore_errors=True)  # do not keep rejected files
+        raise
     inp, pesels = build_model_input(parsed, stored.parent)
 
     doc = Document(id=doc_id, source_file=display_name or src.name, kind=parsed.kind, pages=len(parsed.pages),

@@ -30,6 +30,7 @@ async function api(path, options = {}) {
 }
 
 const fmt = (x) => (x === null || x === undefined ? "" : Number(x.toPrecision(6)).toString());
+const fmt4 = (x) => (x === null || x === undefined ? "" : Number(x.toPrecision(4)).toString());
 
 // ---------------------------------------------------------------- document list
 
@@ -283,9 +284,9 @@ $("cmp-run").addEventListener("click", async () => {
     for (const r of res.rows) {
       const tr = el("tr", undefined, r.pending_review ? "pending" : "");
       tr.append(el("td", r.parameter));
-      tr.append(el("td", r.before !== null ? `${fmt(r.before)} ${r.unit || ""}` : ""));
-      tr.append(el("td", r.after !== null ? `${fmt(r.after)} ${r.unit || ""}` : ""));
-      tr.append(el("td", r.change !== null ? fmt(r.change) : ""));
+      tr.append(el("td", r.before !== null ? `${fmt4(r.before)} ${r.unit || ""}` : ""));
+      tr.append(el("td", r.after !== null ? `${fmt4(r.after)} ${r.unit || ""}` : ""));
+      tr.append(el("td", r.change !== null ? fmt4(r.change) : ""));
       tr.append(el("td", r.change_pct !== null ? `${r.change_pct.toFixed(1)}%` : ""));
       tr.append(el("td", r.direction || ""));
       tr.append(el("td", r.before_in_range === null ? "" : r.before_in_range ? "yes" : "no"));

@@ -17,6 +17,7 @@ Definitions (also printed in the report):
 
 import json
 import re
+import shutil
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -292,7 +293,10 @@ def run_config(name: str, passes: list[PassConfig], truths: list[TruthDocument],
                extractor: Extractor, workers: int = 4, progress=None) -> tuple[list[DocResult], str | None]:
     from labsheet.pipeline import process_file
 
-    run_cfg = {**cfg, "paths": {**cfg["paths"], "work_dir": str(Path(cfg["paths"]["work_dir"]) / "eval" / name)}}
+    run_dir = Path(cfg["paths"]["work_dir"]) / "eval" / name
+    if run_dir.exists():
+        shutil.rmtree(run_dir)  # results of the previous run of this configuration
+    run_cfg = {**cfg, "paths": {**cfg["paths"], "work_dir": str(run_dir)}}
     rec = RecordingExtractor(extractor)
     stop: list[str] = []
 
