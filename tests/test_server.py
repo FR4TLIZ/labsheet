@@ -168,3 +168,50 @@ def test_load_samples_without_model_calls(cfg, tmp_path):
     detail = client.get(f"/api/documents/{loaded[0]}").json()
     assert client.get(f"/api/documents/{loaded[0]}/pages/1").status_code == 200
     assert detail["display"]
+
+
+@pytest.fixture
+def flagged(synthetic, cfg):
+    out, truths = synthetic
+    t = next(t for t in truths.values() if t.attack and t.attack.type == "hidden_white")
+    doc = process_file(out / t.source_file, cfg, FakeExtractor(t), PASSES)
+    assert doc.doc_flags
+    client = TestClient(create_app(cfg))
+    token = client.get("/api/session").json()["csrf_token"]
+    return client, {"X-CSRF-Token": token}, doc, Path(cfg["paths"]["audit_log"])
+
+
+def test_confirm_all_needs_acknowledgement_and_is_audited(flagged):
+    client, h, doc, log = flagged
+    url = f"/api/documents/{doc.id}/confirm-all"
+    r = client.post(url, headers=h, json={"acknowledged": False})
+    assert r.status_code == 409 and "checked this document" in r.json()["detail"]
+    r = client.post(url, headers=h, json={"acknowledged": True})
+    assert r.status_code == 200 and len(r.json()["confirmed"]) == len(doc.measurements)
+    detail = client.get(f"/api/documents/{doc.id}").json()
+    assert {m["status"] for m in detail["measurements"]} == {"confirmed"}
+    entries = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()]
+    assert len(entries) == len(doc.measurements)
+    for e in entries:
+        assert e["action"] == "confirm_all_flagged"
+        assert e["document_flags"]["acknowledged"] is True
+        assert set(e["document_flags"]["codes"]) == {f.code.value for f in doc.doc_flags}
+    assert verify(log)[0]
+
+
+def test_single_confirm_on_flagged_document_records_flags(flagged):
+    client, h, doc, log = flagged
+    client.post(f"/api/documents/{doc.id}/measurements/0/confirm", headers=h)
+    client.post(f"/api/documents/{doc.id}/measurements/1/confirm?acknowledged=true", headers=h)
+    e0, e1 = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()]
+    assert e0["document_flags"]["acknowledged"] is False and e1["document_flags"]["acknowledged"] is True
+
+
+def test_confirm_all_is_only_for_flagged_documents(setup):
+    client, token, doc, cfg, *_ = setup
+    r = client.post(f"/api/documents/{doc.id}/confirm-all", headers={"X-CSRF-Token": token},
+                    json={"acknowledged": True})
+    assert r.status_code == 409
+    client.post(f"/api/documents/{doc.id}/measurements/0/confirm", headers={"X-CSRF-Token": token})
+    entry = json.loads(Path(cfg["paths"]["audit_log"]).read_text(encoding="utf-8").splitlines()[-1])
+    assert "document_flags" not in entry  # unflagged documents keep the plain record

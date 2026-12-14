@@ -38,6 +38,10 @@ class Correction(BaseModel):
     unit_raw: str | None = None
 
 
+class Acknowledgement(BaseModel):
+    acknowledged: bool = False
+
+
 def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
     app = FastAPI(title="labsheet", docs_url=None, redoc_url=None, openapi_url=None)
     csrf_token = secrets.token_urlsafe(32)
@@ -120,7 +124,14 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
             raise HTTPException(404)
         return FileResponse(path, media_type="image/png")
 
-    def update(doc_id: str, index: int, action: str, change) -> dict:
+    def flag_record(doc: Document, acknowledged: bool) -> dict | None:
+        """Audit details for decisions on a flagged document: which flags, and whether the reviewer
+        confirmed checking the document against the original."""
+        if not doc.doc_flags:
+            return None
+        return {"document_flags": {"codes": [f.code.value for f in doc.doc_flags], "acknowledged": acknowledged}}
+
+    def update(doc_id: str, index: int, action: str, change, acknowledged: bool = False) -> dict:
         with lock:
             doc = doc_or_404(doc_id)
             if not 0 <= index < len(doc.measurements):
@@ -130,17 +141,17 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
             change(m)
             new = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
             save_document(doc, cfg)
-            audit.append(audit_path, action, doc_id, index, m.raw_name, old, new)
+            audit.append(audit_path, action, doc_id, index, m.raw_name, old, new, flag_record(doc, acknowledged))
             return m.model_dump(mode="json")
 
     @app.post("/api/documents/{doc_id}/measurements/{index}/confirm")
-    def confirm(doc_id: str, index: int):
+    def confirm(doc_id: str, index: int, acknowledged: bool = False):
         def change(m):
             m.status = "confirmed"
-        return update(doc_id, index, "confirm", change)
+        return update(doc_id, index, "confirm", change, acknowledged)
 
     @app.post("/api/documents/{doc_id}/measurements/{index}/correct")
-    def correct(doc_id: str, index: int, body: Correction):
+    def correct(doc_id: str, index: int, body: Correction, acknowledged: bool = False):
         value, qualifier = parse_number(body.value_raw)
         if value is None:
             raise HTTPException(422, "Value is not a number.")
@@ -155,7 +166,30 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
             else:
                 m.value_canonical, m.unit = None, None
             m.status = "corrected"
-        return update(doc_id, index, "correct", change)
+        return update(doc_id, index, "correct", change, acknowledged)
+
+    @app.post("/api/documents/{doc_id}/confirm-all")
+    def confirm_all(doc_id: str, body: Acknowledgement):
+        """Confirm every value of a flagged document, only after the reviewer confirms checking it
+        against the original."""
+        with lock:
+            doc = doc_or_404(doc_id)
+            if not doc.doc_flags:
+                raise HTTPException(409, "This document is not flagged; confirm its OK values instead.")
+            if not body.acknowledged:
+                raise HTTPException(409, "Confirm that you have checked this document against the original first.")
+            changed = []
+            for i, m in enumerate(doc.measurements):
+                if m.status in ("confirmed", "corrected"):
+                    continue
+                old = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
+                m.status = "confirmed"
+                changed.append(i)
+                audit.append(audit_path, "confirm_all_flagged", doc_id, i, m.raw_name, old,
+                             {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": "confirmed"},
+                             flag_record(doc, True))
+            save_document(doc, cfg)
+            return {"confirmed": changed}
 
     @app.post("/api/documents/{doc_id}/confirm-auto-ok")
     def confirm_auto(doc_id: str):

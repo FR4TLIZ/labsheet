@@ -113,6 +113,9 @@ main { flex: 1; min-height: 0; display: flex; }
 #doc-flags .banner ul { margin: var(--s1) 0 var(--s2); padding-left: var(--s4); }
 #doc-flags .banner p { margin: 0 0 var(--s1); }
 .banner-title, .banner-item, .banner-consequence { font-weight: 600; }
+.banner-actions { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s2); color: var(--text); }
+.banner-actions .ack { display: flex; align-items: center; gap: var(--s2); cursor: pointer; }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
 .banner-detail { color: var(--text-soft); overflow-wrap: anywhere; }
 #keys { font-size: 12px; color: var(--text-muted); margin: var(--s2) 0; }
 kbd {

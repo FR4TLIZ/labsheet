@@ -32,7 +32,7 @@ def _last_hash(path: Path) -> str:
 
 
 def append(path: Path, action: str, doc_id: str, index: int | None, raw_name: str | None,
-           old: dict | None, new: dict | None) -> dict:
+           old: dict | None, new: dict | None, extra: dict | None = None) -> dict:
     with _lock:
         entry = {
             "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -43,6 +43,7 @@ def append(path: Path, action: str, doc_id: str, index: int | None, raw_name: st
             "raw_name": raw_name,
             "old": old,
             "new": new,
+            **(extra or {}),
             "prev": _last_hash(path),
         }
         entry["hash"] = _digest(entry)

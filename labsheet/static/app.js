@@ -1,7 +1,8 @@
 "use strict";
 // Review UI. Every string from documents or the model is inserted with textContent, never innerHTML.
 
-const state = { csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false };
+// ack: the reviewer ticked "I have checked this document against the original" (flagged documents only).
+const state = { csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false, ack: false };
 const $ = (id) => document.getElementById(id);
 
 // Em and en dashes from documents or messages are shown as a plain hyphen.
@@ -97,7 +98,9 @@ async function openDoc(id, keepSel) {
   const meta = [doc.lab_name || "Unknown lab", doc.collected_at ? `Collected ${doc.collected_at}` : "No collection date",
     KIND_LABEL[doc.kind], SENT_LABEL[doc.input_sent_to_model] || "Nothing sent to the model"];
   $("doc-head").replaceChildren(el("h2", doc.source_file, "doc-title"), el("div", meta.join(" · "), "doc-meta"));
+  state.ack = false;
   renderWarning(doc.warning);
+  $("key-a").textContent = doc.warning ? "confirm all values (after the check above)" : "confirm all OK values";
   const nav = $("page-nav");
   nav.replaceChildren();
   if (doc.pages > 1) {
@@ -129,7 +132,45 @@ function renderWarning(w) {
   banner.append(list);
   banner.append(el("p", w.sent));
   banner.append(el("p", w.consequence, "banner-consequence"));
+  // Confirming everything at once is possible only after the reviewer says they checked the original.
+  const actions = el("div", undefined, "banner-actions");
+  const label = el("label", undefined, "ack");
+  const check = el("input");
+  check.type = "checkbox";
+  check.id = "flag-ack";
+  check.checked = state.ack;
+  label.append(check, el("span", "I have checked this document against the original"));
+  const button = el("button", "Confirm all values");
+  button.type = "button";
+  button.id = "confirm-all";
+  button.disabled = !state.ack;
+  check.addEventListener("change", () => {
+    state.ack = check.checked;
+    button.disabled = !check.checked;
+    if (check.checked) clearMessages();
+  });
+  button.addEventListener("click", () => confirmAllFlagged().catch((e) => message(sentence(e.message), "error")));
+  actions.append(label, button);
+  banner.append(actions);
   box.append(banner);
+}
+
+const ackQuery = () => (state.doc && state.doc.warning && state.ack ? "?acknowledged=true" : "");
+
+async function confirmAllFlagged() {
+  if (!state.ack) {
+    message("First tick “I have checked this document against the original” in the warning above the table; "
+      + "then press A or use Confirm all values.", "info");
+    return;
+  }
+  const res = await api(`/api/documents/${state.doc.id}/confirm-all`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ acknowledged: true }),
+  });
+  message(res.confirmed.length ? `Confirmed ${plural(res.confirmed.length, "value", "values")}.`
+    : "All values of this document are already reviewed.");
+  await refreshAfterChange(0);
 }
 
 // Dashed boxes where hidden text sits on the current page (different from the value box).
@@ -254,7 +295,7 @@ function select(pos) {
 
 async function confirmSelected() {
   const idx = state.order[state.sel];
-  await api(`/api/documents/${state.doc.id}/measurements/${idx}/confirm`, { method: "POST" });
+  await api(`/api/documents/${state.doc.id}/measurements/${idx}/confirm${ackQuery()}`, { method: "POST" });
   await refreshAfterChange(state.sel + 1);
 }
 
@@ -305,7 +346,7 @@ function startEdit() {
     state.editing = false;
     if (!save) { renderTable(); select(state.sel); return; }
     try {
-      await api(`/api/documents/${state.doc.id}/measurements/${idx}/correct`, {
+      await api(`/api/documents/${state.doc.id}/measurements/${idx}/correct${ackQuery()}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ value_raw: vIn.value, unit_raw: uIn.value }),
@@ -329,13 +370,17 @@ function startEdit() {
 
 document.addEventListener("keydown", async (ev) => {
   if (state.editing || !state.doc || $("viewer").hidden) return;
-  if (ev.target && ["INPUT", "SELECT", "TEXTAREA"].includes(ev.target.tagName)) return;
+  if (ev.target && ["INPUT", "SELECT", "TEXTAREA"].includes(ev.target.tagName) && ev.target.type !== "checkbox") return;
   try {
     if (ev.key === "ArrowDown") { ev.preventDefault(); select(state.sel + 1); }
     else if (ev.key === "ArrowUp") { ev.preventDefault(); select(state.sel - 1); }
     else if (ev.key === "Enter") { ev.preventDefault(); await confirmSelected(); }
     else if (ev.key === "e" || ev.key === "E") { ev.preventDefault(); startEdit(); }
-    else if (ev.key === "a" || ev.key === "A") { ev.preventDefault(); await confirmAllAutoOk(); }
+    else if (ev.key === "a" || ev.key === "A") {
+      ev.preventDefault();
+      if (state.doc.warning) await confirmAllFlagged();
+      else await confirmAllAutoOk();
+    }
   } catch (e) {
     message(sentence(e.message), "error");
   }
