@@ -83,9 +83,12 @@ def browser():
         b.close()
 
 
-def open_doc(browser, live, which: str, width: int = 1440, height: int = 900):
+def open_doc(browser, live, which: str, width: int = 1440, height: int = 900, zoom: float = 1.0):
+    """Open a document. `zoom` emulates browser zoom: a window of `width` px at 125% shows
+    width / 1.25 CSS pixels at a device scale factor of 1.25."""
     url, docs = live
-    page = browser.new_page(viewport={"width": width, "height": height})
+    page = browser.new_page(viewport={"width": round(width / zoom), "height": round(height / zoom)},
+                            device_scale_factor=zoom)
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(url)
@@ -568,3 +571,40 @@ def test_document_list_toggles(browser, live):
         const d = await api('/api/documents/{doc.id}');
         for (const [i, m] of d.measurements.entries()) if (m.status === 'confirmed')
             await api(`/api/documents/{doc.id}/measurements/${{i}}/undo`, {{method: 'POST'}}); }}""")
+
+
+# ---------------------------------------------------------------------------- labels never break
+
+
+@pytest.mark.parametrize("zoom_level", [1.25, 1.5])
+@pytest.mark.parametrize("width", [1280, 1440])
+def test_status_labels_never_wrap(browser, live, width, zoom_level):
+    _, docs = live
+    doc = docs["mixed"]
+    page = open_doc(browser, live, "mixed", width=width, zoom=zoom_level)
+    page.keyboard.press("Escape")
+    idx = next(i for i, m in enumerate(doc.measurements) if m.status == "auto_ok")
+    page.evaluate(f"async () => {{ await api('/api/documents/{doc.id}/measurements/{idx}/confirm', {{method: 'POST'}});"
+                  f" await openDoc('{doc.id}'); }}")
+    page.wait_for_timeout(300)
+    try:
+        pills = page.evaluate("""() => [...document.querySelectorAll('#values td.c-status .pill')]
+            .filter(p => p.offsetParent !== null).map(p => { const r = document.createRange(); r.selectNodeContents(p);
+              const lines = new Set([...r.getClientRects()].map(x => Math.round(x.top))).size;
+              const cell = p.closest('td').getBoundingClientRect(), box = p.getBoundingClientRect();
+              return {text: p.textContent, lines, inside: box.right <= cell.right + 0.5, ws: getComputedStyle(p).whiteSpace}; })""")
+        assert "Confirmed" in [p["text"] for p in pills]
+        for p in pills:
+            assert p["lines"] == 1 and p["inside"] and p["ws"] == "nowrap", p
+    finally:
+        page.evaluate(f"async () => api('/api/documents/{doc.id}/measurements/{idx}/undo', {{method: 'POST'}})")
+
+
+def test_no_mid_word_breaking_outside_parameter_names(browser, live):
+    page = open_doc(browser, live, "flagged", width=1280, zoom=1.25)
+    offenders = page.evaluate("""() => [...document.querySelectorAll('body *')].filter(e => {
+        const cs = getComputedStyle(e);
+        const breaks = cs.wordBreak === 'break-all' || cs.wordBreak === 'break-word'
+            || cs.overflowWrap === 'anywhere' || cs.overflowWrap === 'break-word';
+        return breaks && !e.closest('.param-name, .param-sub'); }).map(e => e.tagName + '.' + e.className + '#' + e.id)""")
+    assert offenders == []

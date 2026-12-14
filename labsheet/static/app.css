@@ -70,7 +70,7 @@ main { flex: 1; min-height: 0; display: flex; }
 #doc-list li.active { background: var(--active-bg); }
 #doc-list .file { font-weight: 600; }
 #doc-list .meta { font-size: 12px; color: var(--text-muted); }
-.pill { display: inline-block; font-size: 11px; padding: 0 var(--s2); border-radius: var(--radius); margin-right: var(--s1); }
+.pill { white-space: nowrap; display: inline-block; font-size: 11px; padding: 0 var(--s2); border-radius: var(--radius); margin-right: var(--s1); }
 .pill.critical { background: var(--critical); color: var(--on-status); }
 .pill.needs_review { background: var(--review); color: var(--on-status); }
 .pill.auto_ok { background: var(--ok); color: var(--ok-text); }
@@ -126,7 +126,7 @@ main { flex: 1; min-height: 0; display: flex; }
 .banner-actions { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s2); color: var(--text); }
 .banner-actions .ack { display: flex; align-items: center; gap: var(--s2); cursor: pointer; }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
-.banner-detail { color: var(--text-soft); overflow-wrap: anywhere; }
+.banner-detail { color: var(--text-soft); }
 #keys { font-size: 12px; color: var(--text-muted); margin: var(--s2) 0; }
 kbd {
   border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: var(--radius);
@@ -185,7 +185,7 @@ td.status .pill { margin-right: 0; }
 /* Values and units are never cut: they wrap to a second line. Only parameter names may end in an
    ellipsis, with the full name in the tooltip. */
 #values th { white-space: nowrap; overflow: hidden; }
-#values td { white-space: normal; overflow-wrap: anywhere; }
+#values td { white-space: normal; }
 #values td.c-param { overflow: hidden; }
 #values .param-name, #values .param-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container panel (max-width: 590px) { #values .c-ref { display: none; } }

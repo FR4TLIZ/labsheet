@@ -418,8 +418,32 @@ function renderTable() {
     tr.addEventListener("click", () => select(pos));
     tbody.append(tr);
   });
+  fitStatusColumn();
   applyFilterRows();
 }
+
+// The Status column is as wide as the longest label (in the current font and zoom), so a label such
+// as "Confirmed" never breaks.
+function fitStatusColumn() {
+  const th = document.querySelector("#values th.c-status");
+  if (!th) return;
+  const probe = el("span", undefined, "pill");
+  probe.style.position = "absolute";
+  probe.style.visibility = "hidden";
+  document.body.append(probe);
+  let widest = 0;
+  for (const label of Object.values(STATUS_LABEL)) {
+    probe.textContent = label;
+    widest = Math.max(widest, probe.getBoundingClientRect().width);
+  }
+  probe.remove();
+  const td = document.querySelector("#values td.c-status");
+  const cs = getComputedStyle(td || th);
+  const extra = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth || "0");
+  state.statusWidth = Math.ceil(widest + extra + 4);
+  th.style.width = `${state.statusWidth}px`;
+}
+window.addEventListener("resize", () => { if (state.doc) fitStatusColumn(); });
 
 // Hide rows that the filter excludes (without re-selecting; select() is called by the caller).
 function applyFilterRows() {
