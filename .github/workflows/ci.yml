@@ -22,6 +22,8 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.13.15"
+      - name: Browser for the UI tests
+        run: uv run --frozen playwright install --with-deps chromium
       - name: Tests (no API calls; the model is replaced by fakes)
         run: uv run --frozen pytest -q
       - name: Dependency audit

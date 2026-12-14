@@ -305,7 +305,7 @@ function select(pos) {
     box.style.width = `${(x1 - x0 + 2 * pad) * 100}%`;
     box.style.height = `${(y1 - y0 + 2 * pad) * 100}%`;
     box.style.display = "block";
-    if (state.zoom > 1) centerOn((x0 + x1) / 2, (y0 + y1) / 2);
+    if (state.zoom > 1) centerOn((x0 + x1) / 2, (y0 + y1) / 2, true);  // keep the zoom, glide to the box
     else {
       const scroller = $("page-scroll");
       const target = y0 * $("page-img").clientHeight - scroller.clientHeight / 3;
@@ -449,14 +449,18 @@ document.addEventListener("keydown", async (ev) => {
 // ---------------------------------------------------------------- zoom
 // 100% = page fits the panel width. #page gets a width in % of the scroll area, and the value and
 // hidden-text boxes are positioned in % of #page, so they scale with the image.
+// Mouse first: the wheel (and a touchpad pinch) zooms around the cursor, dragging pans, a double
+// click toggles between fit and 250% at the clicked point. Keys + - 0 Z do the same in steps.
 
 const ZOOM_MIN = 0.5, ZOOM_MAX = 4, ZOOM_STEP = 0.25, ZOOM_VALUE = 2.5;
 
 // Keep the page point under (clientX, clientY), or under the centre of the panel, in place.
-function setZoom(z, clientX, clientY) {
+// Buttons and keys snap to 25% steps; the wheel and pinch zoom continuously.
+function setZoom(z, clientX, clientY, snap = true) {
   const scroller = $("page-scroll");
   const page = $("page");
-  z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z / ZOOM_STEP) * ZOOM_STEP));
+  if (snap) z = Math.round(z / ZOOM_STEP) * ZOOM_STEP;
+  z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
   const sr = scroller.getBoundingClientRect();
   const cx = clientX === undefined ? scroller.clientWidth / 2 : clientX - sr.left;
   const cy = clientY === undefined ? scroller.clientHeight / 2 : clientY - sr.top;
@@ -473,12 +477,13 @@ function setZoom(z, clientX, clientY) {
 }
 
 // Scroll so that the page point (fx, fy) (fractions of the page) is in the middle of the panel.
-function centerOn(fx, fy) {
+function centerOn(fx, fy, smooth = false) {
   const scroller = $("page-scroll");
   const sr = scroller.getBoundingClientRect();
   const pr = $("page").getBoundingClientRect();
-  scroller.scrollLeft += pr.left + fx * pr.width - (sr.left + scroller.clientWidth / 2);
-  scroller.scrollTop += pr.top + fy * pr.height - (sr.top + scroller.clientHeight / 2);
+  const left = scroller.scrollLeft + pr.left + fx * pr.width - (sr.left + scroller.clientWidth / 2);
+  const top = scroller.scrollTop + pr.top + fy * pr.height - (sr.top + scroller.clientHeight / 2);
+  scroller.scrollTo({ left: Math.max(0, left), top: Math.max(0, top), behavior: smooth ? "smooth" : "auto" });
 }
 
 function zoomToValue() {
@@ -494,19 +499,28 @@ $("zoom-out").addEventListener("click", () => setZoom(state.zoom - ZOOM_STEP));
 $("zoom-fit").addEventListener("click", () => setZoom(1));
 $("zoom-value").addEventListener("click", zoomToValue);
 
-// Ctrl + wheel zooms around the cursor; without Ctrl the wheel scrolls as usual.
+// The wheel zooms around the cursor, with or without Ctrl. A touchpad pinch arrives as a wheel
+// event with ctrlKey set and small deltas, so it gets a stronger factor.
 $("page-scroll").addEventListener("wheel", (ev) => {
-  if (!ev.ctrlKey) return;
   ev.preventDefault();
-  setZoom(state.zoom + (ev.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP), ev.clientX, ev.clientY);
+  const dy = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaY;
+  const factor = Math.exp(-dy * (ev.ctrlKey ? 0.01 : 0.0015));
+  setZoom(state.zoom * factor, ev.clientX, ev.clientY, false);
 }, { passive: false });
 
-// Drag to pan when zoomed in.
+// Double click: fit to width, or 250% at the clicked point.
+$("page-scroll").addEventListener("dblclick", (ev) => {
+  ev.preventDefault();
+  if (state.zoom > 1.001) setZoom(1, ev.clientX, ev.clientY);
+  else setZoom(ZOOM_VALUE, ev.clientX, ev.clientY);
+});
+
+// Dragging with the left button pans the page (the wheel zooms, so this is how to move around).
 (() => {
   const scroller = $("page-scroll");
   let drag = null;
   scroller.addEventListener("mousedown", (ev) => {
-    if (ev.button !== 0 || state.zoom <= 1) return;
+    if (ev.button !== 0) return;
     drag = { x: ev.clientX, y: ev.clientY, left: scroller.scrollLeft, top: scroller.scrollTop };
     scroller.classList.add("dragging");
     ev.preventDefault();

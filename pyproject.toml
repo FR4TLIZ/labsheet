@@ -25,6 +25,7 @@ labsheet = "labsheet.cli:main"
 [dependency-groups]
 dev = [
     "httpx>=0.29.0",
+    "playwright>=1.66.0",
     "pytest>=8.0",
 ]
 

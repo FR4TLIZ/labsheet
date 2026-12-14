@@ -97,13 +97,16 @@ main { flex: 1; min-height: 0; display: flex; }
 #viewer, #compare { flex: 1; display: flex; min-width: 0; min-height: 0; }
 #viewer[hidden], #compare[hidden] { display: none; }
 #page-wrap { width: 38%; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--surface-page); }
-#page-tools { flex: none; display: flex; align-items: center; gap: var(--s2); padding: var(--s2); border-bottom: 1px solid var(--line); }
-#page-tools .spacer { flex: 1; }
-#page-tools button { padding: 0 var(--s2); }
+#page-tools {
+  flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s1); padding: var(--s1) var(--s2);
+  border-bottom: 1px solid var(--line); white-space: nowrap; font-size: 12px;
+}
+#page-tools .spacer { flex: 1 1 0; min-width: 0; }
+#page-tools button { flex: none; padding: 0 var(--s2); font-size: 12px; line-height: 20px; }
 #page-nav { display: flex; gap: var(--s1); }
 #zoom-level { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; font-size: 12px; }
 #page-scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--s2); }
-#page-scroll.zoomed { cursor: grab; }
+#page-scroll { cursor: grab; }
 #page-scroll.dragging { cursor: grabbing; user-select: none; }
 #page { position: relative; display: block; width: 100%; }
 #page-img { width: 100%; display: block; box-shadow: var(--page-shadow); }
