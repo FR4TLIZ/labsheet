@@ -179,3 +179,38 @@ audit tampering, upload and rejection).
 
 **Tests**: 16 (mg/dl vs mmol/l change, % vs mmol/mol, missing parameters, prolactin, blocking,
 censored values, formula injection, CSV/XLSX content) plus an API export test. 160 tests in total.
+
+## M6 - finishing for reviewers (done, with untested parts listed below)
+
+**Done**
+- `README.md`: what it does, two screenshots (`docs/review.png`, `docs/compare.png`, taken from the
+  evaluated synthetic set in headless Chromium), start with one command (`docker compose up`) or
+  `uv run`, the evaluation table, "How I handle uncertainty", "Limitations", "Next steps"
+  (FHIR/LOINC, local model, learning from corrections, transcripts -> notes), dependency licenses.
+- `SECURITY.md`: threat model, each defence with links to code and tests, remaining risks.
+- `Dockerfile` + `compose.yaml`: Tesseract with `pol`, Pango and fonts; non-root user; read-only
+  root filesystem with named volumes for the work directory, generated data and reports; port
+  published on 127.0.0.1 only; `ANTHROPIC_API_KEY` passed from the shell, never written to a file;
+  all capabilities dropped.
+- CI (`.github/workflows/ci.yml`): tests, `pip-audit`, gitleaks. `.pre-commit-config.yaml` with the
+  gitleaks hook (v8.30.1).
+- `data/examples/`: 6 synthetic documents with truth (3 patients with before/after pairs, text PDF,
+  scans, a photo with an explicit injection, a document with conflicting values).
+- `pip-audit` on the locked runtime dependencies: no known vulnerabilities. gitleaks over the whole
+  history: no leaks. The licenses of all runtime dependencies are listed in the README; no
+  AGPL/GPL code (pyphen is tri-licensed and used under MPL-1.1).
+
+**Not done / not verified, and why**
+- **Docker image not built or run**: the Docker daemon is not available in this environment. The
+  YAML parses and the wheel contains the static files, but `docker compose up` itself is untested.
+- **CI not run**: it only runs on GitHub, and I did not push (as instructed).
+- **pre-commit hook not installed** in your local `.git/hooks` (that changes your git setup);
+  run `uvx pre-commit install` if you want it. I ran gitleaks by hand before every commit.
+- The README has screenshots, not a GIF.
+- Review speed was checked with a scripted keyboard run, not timed with a person.
+
+## Summary
+
+All milestones M1-M6 are done; 160 tests pass (`uv run pytest`, no API calls). Commits are on
+`dev`, nothing was pushed. Evaluation spend: 11.79 PLN for the full run (cap 20 PLN), about
+14.4 PLN for the whole session including development checks and the 10-document test run.
