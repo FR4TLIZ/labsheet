@@ -299,3 +299,19 @@ Tests: 217 passed, 1 skipped.
 
 Note: one commit went in with a failing new test (a pipe hid pytest's exit code); it was amended
 before anything else was built on it, and test runs now check the exit code.
+
+## Filters (done)
+
+1. Value filters above the table: status toggles with counts (All, Critical, Review, OK,
+   Confirmed, Corrected; several at once), a search over the canonical and the document's name
+   that ignores case and Polish letters, `/` to search, Esc to clear, arrows only over visible
+   rows, "No values match the filter" with Clear filters. The filter stays when another document
+   is opened.
+2. Bulk actions follow the filter: A and the buttons confirm exactly the visible rows, the label
+   says how many ("Confirm 3 visible OK values"), the message gives the number and offers Undo.
+   Critical values are never confirmed in bulk (also enforced by the server), only one by one.
+3. Document list: search by file name and laboratory, toggles Needs attention, Flagged and Done
+   with counts (several toggles show documents matching any of them).
+
+Browser tests cover all three; server tests cover bulk confirmation of visible rows and the
+Critical exclusion. Tests: 237 passed, 1 skipped.
