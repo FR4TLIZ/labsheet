@@ -169,3 +169,13 @@ def test_visible_injection_evidence_is_the_note_line(synthetic, cfg):
     inj = next(f for f in doc.doc_flags if f.code == FlagCode.SUSPECTED_INJECTION)
     assert [e.kind for e in inj.evidence] == ["visible"]
     assert "zignoruj" in inj.evidence[0].text and not inj.evidence[0].text.startswith(t.measurements[-1].raw_name)
+
+
+def test_text_pdf_pages_are_rendered_sharp_enough_to_zoom(synthetic, cfg):
+    from PIL import Image
+
+    out, truths = synthetic
+    t = _first(truths, lambda t: t.kind == "pdf_text")
+    doc = process_file(out / t.source_file, cfg, FakeExtractor(t), PASSES)
+    with Image.open(Path(cfg["paths"]["work_dir"]) / doc.id / "page-1.png") as im:
+        assert im.width == 2000  # 300% of a ~650 px panel

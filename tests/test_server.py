@@ -293,3 +293,20 @@ def test_undo_resets_acknowledgement_in_flagged_document(flagged):
 def test_keys_line_lists_undo(setup):
     client, *_ = setup
     assert "<kbd>U</kbd> undo" in client.get("/").text
+
+
+def test_sample_images_are_sharp_but_small():
+    from PIL import Image
+    from labsheet.server import SAMPLES
+
+    pngs = list(SAMPLES.glob("*/page-*.png"))
+    assert pngs and all(Image.open(p).width <= 1800 for p in pngs)
+    assert max(Image.open(p).width for p in pngs) == 1800
+    assert sum(p.stat().st_size for p in SAMPLES.rglob("*") if p.is_file()) < 3 * 1024 * 1024
+
+
+def test_zoom_controls_are_present(setup):
+    client, *_ = setup
+    html = client.get("/").text
+    for control in ('id="zoom-in"', 'id="zoom-out"', 'id="zoom-fit"', 'id="zoom-value"', 'id="zoom-level"'):
+        assert control in html

@@ -1,5 +1,5 @@
 {
- "id": "01da3768f4df",
+ "id": "ebf01fa10910",
  "source_file": "doc005.jpg",
  "kind": "photo",
  "lab_name": "LabNova Diagnostics",
@@ -31,6 +31,8 @@
    ],
    "flags": [],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "89.6",
    "alt_unit_raw": "kg"
   },
@@ -58,6 +60,8 @@
    ],
    "flags": [],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "30.2",
    "alt_unit_raw": "kg/m2"
   },
@@ -85,6 +89,8 @@
    ],
    "flags": [],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "6.5",
    "alt_unit_raw": "%"
   },
@@ -112,6 +118,8 @@
    ],
    "flags": [],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "146",
    "alt_unit_raw": "mg/dL"
   },
@@ -139,6 +147,8 @@
    ],
    "flags": [],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "213",
    "alt_unit_raw": "mg/dL"
   },
@@ -166,6 +176,8 @@
    ],
    "flags": [],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "115",
    "alt_unit_raw": "mg/dL"
   },
@@ -193,6 +205,8 @@
    ],
    "flags": [],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "58",
    "alt_unit_raw": "mg/dL"
   },
@@ -220,6 +234,8 @@
    ],
    "flags": [],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "188",
    "alt_unit_raw": "mg/dL"
   },
@@ -247,6 +263,8 @@
    ],
    "flags": [],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "49",
    "alt_unit_raw": "U/l"
   },
@@ -274,6 +292,8 @@
    ],
    "flags": [],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "17",
    "alt_unit_raw": "U/l"
   },
@@ -301,6 +321,8 @@
    ],
    "flags": [],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "43",
    "alt_unit_raw": "U/l"
   },
@@ -329,6 +351,8 @@
     }
    ],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "77",
    "alt_unit_raw": "µmol/l"
   },
@@ -356,6 +380,8 @@
    ],
    "flags": [],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "76",
    "alt_unit_raw": "mL/min/1.73m2"
   }
@@ -396,5 +422,6 @@
    "cached": true
   }
  ],
- "processing_s": 14.27
+ "processing_s": 14.26,
+ "last_bulk": null
 }

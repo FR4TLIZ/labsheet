@@ -39,17 +39,27 @@
   </section>
   <section id="viewer" hidden>
     <div id="page-wrap">
-      <div id="page-nav"></div>
-      <div id="page">
-        <img id="page-img" alt="Document page">
-        <div id="bbox"></div>
-        <div id="hidden-boxes"></div>
+      <div id="page-tools">
+        <div id="page-nav"></div>
+        <span class="spacer"></span>
+        <button id="zoom-out" type="button" title="Zoom out (-)">-</button>
+        <span id="zoom-level" aria-live="polite">100%</span>
+        <button id="zoom-in" type="button" title="Zoom in (+)">+</button>
+        <button id="zoom-fit" type="button" title="Fit to panel width (0)">Fit</button>
+        <button id="zoom-value" type="button" title="Zoom to the selected value (Z)">Zoom to value</button>
+      </div>
+      <div id="page-scroll">
+        <div id="page">
+          <img id="page-img" alt="Document page" draggable="false">
+          <div id="bbox"></div>
+          <div id="hidden-boxes"></div>
+        </div>
       </div>
     </div>
     <div id="panel">
       <div id="doc-head"></div>
       <div id="doc-flags"></div>
-      <div id="keys">Keys: <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> confirm · <kbd>E</kbd> edit · <kbd>U</kbd> undo ·
+      <div id="keys">Keys: <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> confirm · <kbd>E</kbd> edit · <kbd>U</kbd> undo · <kbd>+</kbd><kbd>-</kbd> zoom · <kbd>0</kbd> fit · <kbd>Z</kbd> zoom to value ·
         <kbd>A</kbd> <span id="key-a">confirm all OK values</span> · <kbd>Esc</kbd> cancel edit</div>
       <table id="values">
         <colgroup><col class="c-status"><col class="c-param"><col class="c-printed"><col class="c-unit"><col class="c-canonical"><col class="c-ref"></colgroup>

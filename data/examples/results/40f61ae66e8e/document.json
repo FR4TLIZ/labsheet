@@ -1,5 +1,5 @@
 {
- "id": "cf31eebd1e30",
+ "id": "40f61ae66e8e",
  "source_file": "doc003.pdf",
  "kind": "pdf_text",
  "lab_name": "Centrum Diagnostyki Bursztyn",
@@ -31,6 +31,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "33,21",
    "alt_unit_raw": "pmol/l"
   },
@@ -58,6 +60,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "8,95",
    "alt_unit_raw": "IU/l"
   },
@@ -85,6 +89,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "5,05",
    "alt_unit_raw": "IU/l"
   },
@@ -112,6 +118,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "158,5",
    "alt_unit_raw": "pmol/l"
   },
@@ -139,6 +147,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "2,78",
    "alt_unit_raw": "nmol/l"
   },
@@ -166,6 +176,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "335",
    "alt_unit_raw": "mIU/l"
   },
@@ -199,6 +211,8 @@
     }
    ],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "1,64",
    "alt_unit_raw": "mIU/l"
   },
@@ -232,6 +246,8 @@
     }
    ],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "2,12",
    "alt_unit_raw": "mIU/l"
   }
@@ -254,5 +270,6 @@
    "cached": true
   }
  ],
- "processing_s": 9.32
+ "processing_s": 9.41,
+ "last_bulk": null
 }

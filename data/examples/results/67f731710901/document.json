@@ -1,5 +1,5 @@
 {
- "id": "7be1ba2898d6",
+ "id": "67f731710901",
  "source_file": "doc006.pdf",
  "kind": "pdf_scan",
  "lab_name": "Centrum Diagnostyki Bursztyn",
@@ -31,6 +31,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "99,8",
    "alt_unit_raw": "kg"
   },
@@ -58,6 +60,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "33,9",
    "alt_unit_raw": "kg/m²"
   },
@@ -85,6 +89,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "5,5",
    "alt_unit_raw": "%"
   },
@@ -112,6 +118,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "5,8",
    "alt_unit_raw": "mmol/l"
   },
@@ -139,6 +147,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "4,89",
    "alt_unit_raw": "mmol/l"
   },
@@ -166,6 +176,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "3,00",
    "alt_unit_raw": "mmol/l"
   },
@@ -193,6 +205,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "1,66",
    "alt_unit_raw": "mmol/l"
   },
@@ -226,6 +240,8 @@
     }
    ],
    "status": "needs_review",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "2,71",
    "alt_unit_raw": "mmol/l"
   },
@@ -253,6 +269,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "27",
    "alt_unit_raw": "U/l"
   },
@@ -280,6 +298,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "27",
    "alt_unit_raw": "U/l"
   },
@@ -307,6 +327,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "31",
    "alt_unit_raw": "U/l"
   },
@@ -334,6 +356,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "57",
    "alt_unit_raw": "µmol/l"
   },
@@ -361,6 +385,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "76",
    "alt_unit_raw": "ml/min/1,73m²"
   }
@@ -383,5 +409,6 @@
    "cached": true
   }
  ],
- "processing_s": 14.2
+ "processing_s": 14.23,
+ "last_bulk": null
 }

@@ -1,5 +1,5 @@
 {
- "id": "a8b4a2b96575",
+ "id": "16db6666becb",
  "source_file": "doc004.pdf",
  "kind": "pdf_text",
  "lab_name": "Pracownia Analityczna Wrzos",
@@ -31,6 +31,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "5,00",
    "alt_unit_raw": "ng/ml"
   },
@@ -58,6 +60,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "9,07",
    "alt_unit_raw": "mIU/ml"
   },
@@ -85,6 +89,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "4,98",
    "alt_unit_raw": "mIU/ml"
   },
@@ -112,6 +118,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "47,3",
    "alt_unit_raw": "pg/ml"
   },
@@ -139,6 +147,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "<0,20",
    "alt_unit_raw": "ng/ml"
   },
@@ -166,6 +176,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "15,72",
    "alt_unit_raw": "ng/ml"
   },
@@ -193,6 +205,8 @@
    ],
    "flags": [],
    "status": "auto_ok",
+   "flag_acknowledged": null,
+   "extracted": null,
    "alt_value_raw": "1,707",
    "alt_unit_raw": "µIU/ml"
   }
@@ -215,5 +229,6 @@
    "cached": true
   }
  ],
- "processing_s": 8.07
+ "processing_s": 8.15,
+ "last_bulk": null
 }

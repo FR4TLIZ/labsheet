@@ -22,7 +22,7 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 JPEG_MAGIC = b"\xff\xd8\xff"
 
 OCR_DPI = 200
-DISPLAY_MAX_W = 1400
+DISPLAY_MAX_W = 2000  # page renders for the review screen: sharp up to about 300% zoom
 
 
 class RejectedFile(Exception):
@@ -243,7 +243,7 @@ def _pdf_text_pages(path: Path, out_dir: Path, lim: dict) -> Parsed | None:
                 for wd in visible.extract_words(keep_blank_chars=False, use_text_flow=False)
             ]
             assign_lines(words)
-            scale = min(DISPLAY_MAX_W / w, 2.0)
+            scale = DISPLAY_MAX_W / w
             img = pdoc[i].render(scale=scale).to_pil().convert("RGB")
             name = f"page-{i + 1}.png"
             img.save(out_dir / name)

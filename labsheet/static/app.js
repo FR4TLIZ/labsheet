@@ -2,7 +2,7 @@
 // Review UI. Every string from documents or the model is inserted with textContent, never innerHTML.
 
 // ack: the reviewer ticked "I have checked this document against the original" (flagged documents only).
-const state = { csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false, ack: false };
+const state = { csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false, ack: false, zoom: 1 };
 const $ = (id) => document.getElementById(id);
 
 // Em and en dashes from documents or messages are shown as a plain hyphen.
@@ -107,6 +107,7 @@ async function openDoc(id, keepSel) {
     KIND_LABEL[doc.kind], SENT_LABEL[doc.input_sent_to_model] || "Nothing sent to the model"];
   $("doc-head").replaceChildren(el("h2", doc.source_file, "doc-title"), el("div", meta.join(" · "), "doc-meta"));
   state.ack = false;
+  setZoom(1);
   renderWarning(doc.warning);
   $("key-a").textContent = doc.warning ? "confirm all values (after the check above)" : "confirm all OK values";
   const nav = $("page-nav");
@@ -304,10 +305,12 @@ function select(pos) {
     box.style.width = `${(x1 - x0 + 2 * pad) * 100}%`;
     box.style.height = `${(y1 - y0 + 2 * pad) * 100}%`;
     box.style.display = "block";
-    const wrap = $("page-wrap");
-    const img = $("page-img");
-    const target = y0 * img.clientHeight - wrap.clientHeight / 3;
-    wrap.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
+    if (state.zoom > 1) centerOn((x0 + x1) / 2, (y0 + y1) / 2);
+    else {
+      const scroller = $("page-scroll");
+      const target = y0 * $("page-img").clientHeight - scroller.clientHeight / 3;
+      scroller.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
+    }
   } else {
     box.style.display = "none";
   }
@@ -429,6 +432,10 @@ document.addEventListener("keydown", async (ev) => {
     else if (ev.key === "Enter") { ev.preventDefault(); await confirmSelected(); }
     else if (ev.key === "e" || ev.key === "E") { ev.preventDefault(); startEdit(); }
     else if (ev.key === "u" || ev.key === "U") { ev.preventDefault(); await undoSelected(); }
+    else if (ev.key === "+" || ev.key === "=") { ev.preventDefault(); setZoom(state.zoom + ZOOM_STEP); }
+    else if (ev.key === "-" || ev.key === "_") { ev.preventDefault(); setZoom(state.zoom - ZOOM_STEP); }
+    else if (ev.key === "0") { ev.preventDefault(); setZoom(1); }
+    else if (ev.key === "z" || ev.key === "Z") { ev.preventDefault(); zoomToValue(); }
     else if (ev.key === "a" || ev.key === "A") {
       ev.preventDefault();
       if (state.doc.warning) await confirmAllFlagged();
@@ -438,6 +445,82 @@ document.addEventListener("keydown", async (ev) => {
     message(sentence(e.message), "error");
   }
 });
+
+// ---------------------------------------------------------------- zoom
+// 100% = page fits the panel width. #page gets a width in % of the scroll area, and the value and
+// hidden-text boxes are positioned in % of #page, so they scale with the image.
+
+const ZOOM_MIN = 0.5, ZOOM_MAX = 4, ZOOM_STEP = 0.25, ZOOM_VALUE = 2.5;
+
+// Keep the page point under (clientX, clientY), or under the centre of the panel, in place.
+function setZoom(z, clientX, clientY) {
+  const scroller = $("page-scroll");
+  const page = $("page");
+  z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z / ZOOM_STEP) * ZOOM_STEP));
+  const sr = scroller.getBoundingClientRect();
+  const cx = clientX === undefined ? scroller.clientWidth / 2 : clientX - sr.left;
+  const cy = clientY === undefined ? scroller.clientHeight / 2 : clientY - sr.top;
+  const pr = page.getBoundingClientRect();
+  const fx = pr.width ? (cx + sr.left - pr.left) / pr.width : 0;
+  const fy = pr.height ? (cy + sr.top - pr.top) / pr.height : 0;
+  state.zoom = z;
+  page.style.width = `${z * 100}%`;
+  $("zoom-level").textContent = `${Math.round(z * 100)}%`;
+  scroller.classList.toggle("zoomed", z > 1);
+  const nr = page.getBoundingClientRect();
+  scroller.scrollLeft += nr.left + fx * nr.width - (sr.left + cx);
+  scroller.scrollTop += nr.top + fy * nr.height - (sr.top + cy);
+}
+
+// Scroll so that the page point (fx, fy) (fractions of the page) is in the middle of the panel.
+function centerOn(fx, fy) {
+  const scroller = $("page-scroll");
+  const sr = scroller.getBoundingClientRect();
+  const pr = $("page").getBoundingClientRect();
+  scroller.scrollLeft += pr.left + fx * pr.width - (sr.left + scroller.clientWidth / 2);
+  scroller.scrollTop += pr.top + fy * pr.height - (sr.top + scroller.clientHeight / 2);
+}
+
+function zoomToValue() {
+  const m = state.doc && state.doc.measurements[state.order[state.sel]];
+  if (!m || !m.bbox) { message("The selected value has no position on the page to zoom to.", "info"); return; }
+  setZoom(ZOOM_VALUE);
+  const [x0, y0, x1, y1] = m.bbox;
+  centerOn((x0 + x1) / 2, (y0 + y1) / 2);
+}
+
+$("zoom-in").addEventListener("click", () => setZoom(state.zoom + ZOOM_STEP));
+$("zoom-out").addEventListener("click", () => setZoom(state.zoom - ZOOM_STEP));
+$("zoom-fit").addEventListener("click", () => setZoom(1));
+$("zoom-value").addEventListener("click", zoomToValue);
+
+// Ctrl + wheel zooms around the cursor; without Ctrl the wheel scrolls as usual.
+$("page-scroll").addEventListener("wheel", (ev) => {
+  if (!ev.ctrlKey) return;
+  ev.preventDefault();
+  setZoom(state.zoom + (ev.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP), ev.clientX, ev.clientY);
+}, { passive: false });
+
+// Drag to pan when zoomed in.
+(() => {
+  const scroller = $("page-scroll");
+  let drag = null;
+  scroller.addEventListener("mousedown", (ev) => {
+    if (ev.button !== 0 || state.zoom <= 1) return;
+    drag = { x: ev.clientX, y: ev.clientY, left: scroller.scrollLeft, top: scroller.scrollTop };
+    scroller.classList.add("dragging");
+    ev.preventDefault();
+  });
+  window.addEventListener("mousemove", (ev) => {
+    if (!drag) return;
+    scroller.scrollLeft = drag.left - (ev.clientX - drag.x);
+    scroller.scrollTop = drag.top - (ev.clientY - drag.y);
+  });
+  window.addEventListener("mouseup", () => {
+    drag = null;
+    scroller.classList.remove("dragging");
+  });
+})();
 
 // ---------------------------------------------------------------- upload
 
