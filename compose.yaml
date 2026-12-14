@@ -1,0 +1,23 @@
+services:
+  labsheet:
+    build: .
+    image: labsheet:latest
+    ports:
+      - "127.0.0.1:8000:8000"  # reachable only from this machine
+    environment:
+      # Taken from your shell; never write the key into this file. See .env.example.
+      - ANTHROPIC_API_KEY
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - work:/app/data/work
+      - synthetic:/app/data/synthetic
+      - reports:/app/reports
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  work:
+  synthetic:
+  reports:

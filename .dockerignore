@@ -1,0 +1,13 @@
+.git
+.venv
+.env
+.env.*
+!.env.example
+data/*
+!data/analytes.yaml
+!data/examples
+reports
+audit.jsonl
+**/__pycache__
+.pytest_cache
+docs
