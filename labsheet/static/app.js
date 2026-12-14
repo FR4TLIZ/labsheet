@@ -135,8 +135,7 @@ function renderTable() {
 
 // Why a value needs a look, as full sentences.
 function reasonsFor(idx) {
-  const m = state.doc.measurements[idx];
-  return [...state.doc.doc_flags, ...m.flags].map((f) => sentence(f.message));
+  return state.doc.display[idx].reasons;
 }
 
 // A single-line cell; the full text is in the tooltip in case it is cut with an ellipsis.

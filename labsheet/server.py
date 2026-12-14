@@ -103,7 +103,7 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
         data = doc.model_dump(mode="json")
         order = sorted(range(len(doc.measurements)), key=lambda i: (STATUS_ORDER[doc.measurements[i].status], i))
         data["review_order"] = order
-        data["display"] = [measurement_display(m, d) for m in doc.measurements]
+        data["display"] = [measurement_display(m, d, doc.doc_flags) for m in doc.measurements]
         return data
 
     @app.get("/api/documents/{doc_id}/pages/{number}")

@@ -33,3 +33,24 @@ def test_measurement_display_for_known_and_unknown_parameters():
                     ref_high=150, ref_raw="13 - 150")
     disp = measurement_display(u, D)
     assert disp["name"] == "Ferrytyna" and not disp["in_dictionary"] and disp["reference"] == "13-150"
+
+
+def test_every_review_and_critical_value_has_a_reason():
+    from labsheet.models import Document, Flag, FlagCode
+    from labsheet.signals import assign_statuses
+
+    crit = Measurement(raw_name="Glukoza", analyte="glucose", value=2.1, value_raw="2,1", unit_raw="mmol/l",
+                       unit="mmol/l", value_canonical=2.1)
+    high = Measurement(raw_name="Lipaza", analyte="lipase", value=900, value_raw="900", unit_raw="U/l",
+                       unit="U/l", value_canonical=900)
+    plain = Measurement(raw_name="TSH", analyte="tsh", value=1.5, value_raw="1,5", unit_raw="µIU/ml",
+                        unit="µIU/ml", value_canonical=1.5)
+    doc = Document(id="x", source_file="x.pdf", kind="pdf_text", measurements=[crit, high, plain],
+                   doc_flags=[Flag(code=FlagCode.SUSPECTED_INJECTION, message="x")])
+    assign_statuses(doc, D)
+    assert [m.status for m in doc.measurements] == ["critical", "critical", "needs_review"]
+    rs = [measurement_display(m, D, doc.doc_flags)["reasons"] for m in doc.measurements]
+    assert rs[0][0] == "Below configured critical threshold 2.5 mmol/l."
+    assert rs[1][0] == "Above configured critical threshold 600 U/l."
+    assert rs[2] == ["Document flagged: suspected injection."]
+    assert all(r and all(x.endswith(".") for x in r) for r in rs)

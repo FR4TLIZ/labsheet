@@ -3,7 +3,13 @@
 import re
 
 from labsheet.analytes import Dictionary
-from labsheet.models import Measurement
+from labsheet.models import Flag, FlagCode, Measurement
+
+DOCUMENT_FLAG_REASON = {
+    FlagCode.SUSPECTED_INJECTION: "Document flagged: suspected injection.",
+    FlagCode.HIDDEN_TEXT: "Document flagged: hidden text.",
+    FlagCode.EXTRACTION_FAILED: "Document flagged: extraction failed.",
+}
 
 
 def raw_decimals(value_raw: str | None) -> int:
@@ -59,10 +65,32 @@ def reference(m: Measurement, d: Dictionary, decimals: int) -> str:
     return m.ref_raw or ""
 
 
-def measurement_display(m: Measurement, d: Dictionary) -> dict:
+def _sentence(text: str) -> str:
+    text = text.strip()
+    return text if not text or text[-1] in ".!?" else text + "."
+
+
+def reasons(m: Measurement, d: Dictionary, doc_flags: list[Flag] | None = None) -> list[str]:
+    """Why a value needs a look, as full sentences: critical threshold, value flags, document flags."""
+    out: list[str] = []
+    if m.analyte and m.value_canonical is not None and m.unit == d.analytes[m.analyte].unit:
+        a = d.analytes[m.analyte]
+        unit = pretty_unit(a.unit)
+        if a.critical_low is not None and m.value_canonical < a.critical_low:
+            out.append(f"Below configured critical threshold {fmt_number(a.critical_low, a.display_decimals)} {unit}.")
+        if a.critical_high is not None and m.value_canonical > a.critical_high:
+            out.append(f"Above configured critical threshold {fmt_number(a.critical_high, a.display_decimals)} {unit}.")
+    out += [_sentence(f.message) for f in m.flags]
+    for f in doc_flags or []:
+        out.append(DOCUMENT_FLAG_REASON.get(f.code, f"Document flagged: {_sentence(f.message)}"))
+    return out
+
+
+def measurement_display(m: Measurement, d: Dictionary, doc_flags: list[Flag] | None = None) -> dict:
     """Everything the review screen shows for one value, besides the raw fields."""
     dec = value_decimals(m, d)
     return {
+        "reasons": reasons(m, d, doc_flags),
         "decimals": dec,
         "name": d.analytes[m.analyte].name if m.analyte else m.raw_name,
         "raw_name": m.raw_name,
