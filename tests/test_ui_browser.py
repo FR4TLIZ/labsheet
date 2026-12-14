@@ -22,6 +22,12 @@ playwright_api = pytest.importorskip("playwright.sync_api")
 
 SIDEBAR = 248  # px, see app.css
 PAGE_SHARE = 0.38  # page preview share of the viewer width
+SPLITTER = 5  # px, drag handle between panels
+
+
+def window_for_panel(panel: float) -> int:
+    """Window width at which the table panel is `panel` px wide (default layout)."""
+    return round(SIDEBAR + SPLITTER + (panel + SPLITTER) / (1 - PAGE_SHARE))
 
 
 def _browser_path() -> str | None:
@@ -223,7 +229,7 @@ def visible_columns(page) -> dict[str, float]:
 
 @pytest.mark.parametrize("panel", [600, 800, 1000])
 def test_parameter_column_is_always_visible(browser, live, panel):
-    width = round(SIDEBAR + panel / (1 - PAGE_SHARE))
+    width = window_for_panel(panel)
     page = open_doc(browser, live, "text", width=width)
     assert page.evaluate("() => document.getElementById('panel').clientWidth") == pytest.approx(panel, abs=3)
     cols = visible_columns(page)
@@ -243,7 +249,7 @@ def test_parameter_column_is_always_visible(browser, live, panel):
 def test_narrow_panel_drops_reference_then_unit(browser, live):
     seen = []
     for panel in (900, 600, 480):
-        page = open_doc(browser, live, "text", width=round(SIDEBAR + panel / (1 - PAGE_SHARE)))
+        page = open_doc(browser, live, "text", width=window_for_panel(panel))
         seen.append(set(visible_columns(page)))
     assert seen[0] == {*ALWAYS, "Unit", "Reference"}
     assert seen[1] == {*ALWAYS, "Unit"}
@@ -608,3 +614,121 @@ def test_no_mid_word_breaking_outside_parameter_names(browser, live):
             || cs.overflowWrap === 'anywhere' || cs.overflowWrap === 'break-word';
         return breaks && !e.closest('.param-name, .param-sub'); }).map(e => e.tagName + '.' + e.className + '#' + e.id)""")
     assert offenders == []
+
+
+# ---------------------------------------------------------------------------- resizable panels and columns
+
+
+def width_of(page, selector: str) -> float:
+    return page.evaluate(f"() => document.querySelector({selector!r}).getBoundingClientRect().width")
+
+
+def drag(page, selector: str, dx: float):
+    box = page.locator(selector).first.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + dx, y, steps=8)
+    page.mouse.up()
+    page.wait_for_timeout(150)
+
+
+def test_dragging_panel_borders_resizes_with_minimums(browser, live):
+    page = open_doc(browser, live, "text", width=1440)
+    side0, wrap0 = width_of(page, "#sidebar"), width_of(page, "#page-wrap")
+    drag(page, "#split-sidebar", 60)
+    assert width_of(page, "#sidebar") == pytest.approx(side0 + 60, abs=2)
+    drag(page, "#split-sidebar", -1000)
+    assert width_of(page, "#sidebar") == pytest.approx(180, abs=1)  # minimum
+    wrap0 = width_of(page, "#page-wrap")  # the preview keeps its share of the wider viewer
+    drag(page, "#split-page", 80)
+    assert width_of(page, "#page-wrap") == pytest.approx(wrap0 + 80, abs=2)
+    drag(page, "#split-page", 2000)
+    assert width_of(page, "#panel") >= 420 - 1  # the table panel keeps its minimum
+    drag(page, "#split-page", -2000)
+    assert width_of(page, "#page-wrap") == pytest.approx(240, abs=1)
+
+
+def test_dragging_a_column_edge_resizes_it_and_parameter_takes_the_rest(browser, live):
+    page = open_doc(browser, live, "text", width=1440)
+    table0, unit0, param0 = width_of(page, "#values"), width_of(page, "#values th.c-unit"), width_of(page, "#values th.c-param")
+    drag(page, "#values th.c-unit .col-resize", 40)
+    assert width_of(page, "#values th.c-unit") == pytest.approx(unit0 + 40, abs=2)
+    assert width_of(page, "#values th.c-param") == pytest.approx(param0 - 40, abs=2)
+    assert width_of(page, "#values") == pytest.approx(table0, abs=1)
+    drag(page, "#values th.c-canonical .col-resize", 2000)
+    assert width_of(page, "#values th.c-param") >= 140 - 1  # Parameter keeps its minimum
+    drag(page, "#values th.c-status .col-resize", -500)
+    status = width_of(page, "#values th.c-status")
+    assert status == pytest.approx(page.evaluate("() => state.statusWidth"), abs=1)  # longest label
+    assert page.evaluate("() => document.querySelector('#values th.c-status').style.cursor || getComputedStyle(document.querySelector('#values th .col-resize')).cursor") == "col-resize"
+
+
+def test_double_click_fits_a_column_to_its_content(browser, live):
+    page = open_doc(browser, live, "text", width=1440)
+    page.locator("#values th.c-canonical .col-resize").dblclick()
+    page.wait_for_timeout(150)
+    lines = page.evaluate("""() => [...document.querySelectorAll('#values tbody tr[data-pos] td.c-canonical')]
+        .filter(td => td.offsetParent !== null && td.textContent).map(td => {
+          const r = document.createRange(); r.selectNodeContents(td);
+          return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; })""")
+    assert lines and max(lines) == 1  # every Canonical value now fits on one line
+
+
+def test_layout_is_kept_in_local_storage_and_reset(browser, live):
+    url, docs = live
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = context.new_page()
+    page.goto(url)
+    page.wait_for_selector("#doc-list li")
+    page.click(f"#doc-list li:has(.file:text-is('{docs['text'].source_file}'))")
+    page.wait_for_timeout(300)
+    drag(page, "#split-sidebar", 50)
+    drag(page, "#values th.c-unit .col-resize", 30)
+    side, unit = width_of(page, "#sidebar"), width_of(page, "#values th.c-unit")
+    page.reload()
+    page.wait_for_selector("#values tbody tr")
+    page.wait_for_timeout(300)
+    assert width_of(page, "#sidebar") == pytest.approx(side, abs=1)
+    assert width_of(page, "#values th.c-unit") == pytest.approx(unit, abs=1)
+    page.click("#reset-layout")
+    page.wait_for_timeout(150)
+    assert width_of(page, "#sidebar") == pytest.approx(248, abs=1)
+    assert page.evaluate("() => localStorage.getItem('labsheet.layout.v1')") is None
+    context.close()
+
+
+@pytest.mark.parametrize("storage", ["broken-json", "throws"])
+def test_unusable_storage_falls_back_to_the_default_layout(browser, live, storage):
+    url, _ = live
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    if storage == "broken-json":
+        context.add_init_script("localStorage.setItem('labsheet.layout.v1', '{not json')")
+    else:
+        context.add_init_script("Storage.prototype.getItem = () => { throw new Error('denied'); };"
+                                "Storage.prototype.setItem = () => { throw new Error('denied'); };")
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(url)
+    page.wait_for_selector("#values tbody tr")
+    assert width_of(page, "#sidebar") == pytest.approx(248, abs=1)
+    drag(page, "#split-sidebar", 40)  # saving fails silently
+    assert errors == []
+    context.close()
+
+
+def test_column_hiding_still_works_with_stored_widths(browser, live):
+    url, docs = live
+    panel = 480
+    width = window_for_panel(panel)
+    context = browser.new_context(viewport={"width": width, "height": 900})
+    context.add_init_script("localStorage.setItem('labsheet.layout.v1', JSON.stringify({cols: {'c-canonical': 300, 'c-printed': 200}}))")
+    page = context.new_page()
+    page.goto(url)
+    page.wait_for_selector("#doc-list li")
+    page.click(f"#doc-list li:has(.file:text-is('{docs['text'].source_file}'))")
+    page.wait_for_timeout(400)
+    cols = visible_columns(page)
+    assert set(cols) == set(ALWAYS) and cols["Parameter"] >= 140 - 1
+    context.close()

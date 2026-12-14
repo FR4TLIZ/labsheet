@@ -32,6 +32,7 @@
       <button id="list-clear" type="button">Clear filters</button>
     </div>
   </nav>
+  <div class="splitter" id="split-sidebar" role="separator" aria-orientation="vertical" title="Drag to resize"></div>
   <section id="empty" hidden>
     <div class="empty-card">
       <h2>No documents yet</h2>
@@ -64,11 +65,13 @@
         </div>
       </div>
     </div>
+    <div class="splitter" id="split-page" role="separator" aria-orientation="vertical" title="Drag to resize"></div>
     <div id="panel">
       <div id="doc-head"></div>
       <div id="doc-flags"></div>
       <div id="keys">Keys: <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> confirm · <kbd>E</kbd> edit · <kbd>U</kbd> undo · <kbd>+</kbd><kbd>-</kbd> zoom · <kbd>0</kbd> fit · <kbd>Z</kbd> zoom to value ·
-        <kbd>A</kbd> <span id="key-a">confirm all OK values</span> · <kbd>/</kbd> search · <kbd>Esc</kbd> cancel edit or clear filters</div>
+        <kbd>A</kbd> <span id="key-a">confirm all OK values</span> · <kbd>/</kbd> search · <kbd>Esc</kbd> cancel edit or clear filters
+        <button id="reset-layout" type="button">Reset layout</button></div>
       <div id="value-filters" class="filters">
         <div id="status-filters" class="toggles" role="group" aria-label="Filter by status"></div>
         <input id="value-search" type="search" placeholder="Search parameters (/)" aria-label="Search parameters">

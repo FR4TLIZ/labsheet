@@ -420,6 +420,7 @@ function renderTable() {
   });
   fitStatusColumn();
   applyFilterRows();
+  applyColumns();
 }
 
 // The Status column is as wide as the longest label (in the current font and zoom), so a label such
@@ -441,9 +442,206 @@ function fitStatusColumn() {
   const cs = getComputedStyle(td || th);
   const extra = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth || "0");
   state.statusWidth = Math.ceil(widest + extra + 4);
-  th.style.width = `${state.statusWidth}px`;
 }
 window.addEventListener("resize", () => { if (state.doc) fitStatusColumn(); });
+
+// ---------------------------------------------------------------- resizable layout
+// Panel widths (document list, page preview) and column widths are dragged with the mouse and kept
+// in localStorage. Parameter takes the rest of the table and keeps at least PARAM_MIN; Status is at
+// least as wide as its longest label. Storage errors fall back to the default layout.
+
+const LAYOUT_KEY = "labsheet.layout.v1";
+const PARAM_MIN = 140, COL_MIN = 48, SIDEBAR_MIN = 180, SIDEBAR_MAX = 480, PAGE_MIN = 240, PANEL_MIN = 420;
+const RESIZABLE = ["c-status", "c-printed", "c-unit", "c-canonical", "c-ref"];
+
+function loadLayout() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LAYOUT_KEY) || "{}");
+    const num = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+    const cols = {};
+    for (const [k, v] of Object.entries(raw.cols || {})) if (RESIZABLE.includes(k) && num(v)) cols[k] = v;
+    return { sidebar: num(raw.sidebar), page: num(raw.page), cols };
+  } catch (e) {
+    return { sidebar: null, page: null, cols: {} };
+  }
+}
+
+function saveLayout() {
+  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(state.layout)); } catch (e) { /* storage unavailable */ }
+}
+
+state.layout = loadLayout();
+
+function applyPanels() {
+  const sidebar = $("sidebar");
+  const wrap = $("page-wrap");
+  const mainW = document.querySelector("main").clientWidth;
+  if (state.layout.sidebar) {
+    sidebar.style.width = `${Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, state.layout.sidebar))}px`;
+  } else sidebar.style.width = "";
+  if (state.layout.page) {
+    const viewerW = mainW - sidebar.getBoundingClientRect().width - 10;
+    const max = Math.max(PAGE_MIN, viewerW - PANEL_MIN);
+    wrap.style.width = `${Math.min(max, Math.max(PAGE_MIN, state.layout.page))}px`;
+  } else wrap.style.width = "";
+}
+
+const visibleHeaders = () => [...document.querySelectorAll("#values thead th")].filter((th) => th.offsetParent !== null);
+const colKey = (th) => [...th.classList].find((c) => c.startsWith("c-"));
+const colMin = (key) => (key === "c-status" ? state.statusWidth || COL_MIN : COL_MIN);
+
+const DEFAULT_COL = { "c-printed": 84, "c-unit": 84, "c-canonical": 116, "c-ref": 76 };
+const PARAM_ROOM = PARAM_MIN + 4;  // the 3px status bar of the row takes a little of the table width
+const colWidth = (key) => (key === "c-status"
+  ? Math.max(state.statusWidth || COL_MIN, state.layout.cols[key] || 0)
+  : Math.max(COL_MIN, state.layout.cols[key] || DEFAULT_COL[key]));
+
+// Decide which columns fit and set every width explicitly. Parameter keeps at least PARAM_MIN:
+// Reference is dropped first, then Unit (the unit is still shown in Canonical), and only then are
+// the other columns narrowed.
+function applyColumns() {
+  const table = $("values");
+  const panel = $("panel");
+  const pcs = getComputedStyle(panel);
+  const available = panel.clientWidth - parseFloat(pcs.paddingLeft) - parseFloat(pcs.paddingRight);
+  const base = ["c-status", "c-printed", "c-canonical"].reduce((sum, k) => sum + colWidth(k), 0);
+  const withUnit = base + colWidth("c-unit");
+  const hideRef = withUnit + colWidth("c-ref") + PARAM_ROOM > available;
+  const hideUnit = hideRef && withUnit + PARAM_ROOM > available;
+  table.classList.toggle("hide-ref", hideRef);
+  table.classList.toggle("hide-unit", hideUnit);
+  const shown = RESIZABLE.filter((k) => !(k === "c-ref" && hideRef) && !(k === "c-unit" && hideUnit));
+  const widths = Object.fromEntries(shown.map((k) => [k, colWidth(k)]));
+  let deficit = Object.values(widths).reduce((a, b) => a + b, 0) + PARAM_ROOM - available;
+  for (const k of [...shown].sort((a, b) => widths[b] - widths[a])) {
+    if (deficit <= 0) break;
+    const shrink = Math.min(deficit, widths[k] - colMin(k));
+    if (shrink > 0) { widths[k] -= shrink; deficit -= shrink; }
+  }
+  for (const th of table.tHead.rows[0].cells) {
+    const key = colKey(th);
+    if (key in widths) th.style.width = `${widths[key]}px`;
+  }
+}
+
+function setupColumnHandles() {
+  for (const th of $("values").tHead.rows[0].cells) {
+    if (th.querySelector(".col-resize")) continue;
+    const handle = el("span", undefined, "col-resize");
+    handle.title = "Drag to resize, double click to fit";
+    th.append(handle);
+    handle.addEventListener("mousedown", (ev) => startColumnDrag(ev, th, handle));
+    handle.addEventListener("dblclick", (ev) => { ev.preventDefault(); ev.stopPropagation(); fitColumn(th); });
+  }
+}
+
+// Dragging a header edge: the column grows or shrinks and Parameter takes up the difference.
+// Parameter's own edge moves the boundary with the next visible column.
+function startColumnDrag(ev, th, handle) {
+  if (ev.button !== 0) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const headers = visibleHeaders();
+  const key = colKey(th);
+  const target = key === "c-param" ? headers[headers.indexOf(th) + 1] : th;
+  if (!target) return;
+  const tkey = colKey(target);
+  const sign = key === "c-param" ? -1 : 1;
+  const startX = ev.clientX;
+  const startW = target.getBoundingClientRect().width;
+  const paramStart = $("values").querySelector("th.c-param").getBoundingClientRect().width;
+  handle.classList.add("dragging");
+  document.body.classList.add("resizing");
+  const onMove = (e) => {
+    const dx = (e.clientX - startX) * sign;
+    const grow = Math.min(dx, paramStart - PARAM_MIN);  // never squeeze Parameter below its minimum
+    const w = Math.max(colMin(tkey), startW + grow);
+    target.style.width = `${w}px`;
+    state.layout.cols[tkey] = Math.round(w);
+  };
+  const onUp = () => {
+    window.removeEventListener("mousemove", onMove);
+    window.removeEventListener("mouseup", onUp);
+    handle.classList.remove("dragging");
+    document.body.classList.remove("resizing");
+    saveLayout();
+  };
+  window.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", onUp);
+}
+
+// Width of a cell's content on one line, including its padding.
+function naturalWidth(cell) {
+  const cs = getComputedStyle(cell);
+  const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth || "0");
+  const probe = el("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;";
+  document.body.append(probe);
+  let widest = 0;
+  const parts = cell.querySelectorAll(".param-name, .param-sub, .pill");
+  for (const part of parts.length ? parts : [cell]) {
+    const pcs = getComputedStyle(part);
+    probe.style.font = pcs.font;
+    probe.style.padding = part === cell ? "0" : `0 ${pcs.paddingRight} 0 ${pcs.paddingLeft}`;
+    probe.textContent = part === cell ? cell.textContent : part.textContent;
+    widest = Math.max(widest, probe.getBoundingClientRect().width);
+  }
+  probe.remove();
+  return Math.ceil(widest + pad + 2);
+}
+
+// Double click on a header edge: fit the column to its widest content.
+function fitColumn(th) {
+  const key = colKey(th);
+  if (!RESIZABLE.includes(key)) return;
+  const index = [...th.parentElement.cells].indexOf(th);
+  let widest = naturalWidth(th);
+  for (const row of $("values").tBodies[0].querySelectorAll("tr[data-pos]")) {
+    if (!row.hidden && row.cells[index]) widest = Math.max(widest, naturalWidth(row.cells[index]));
+  }
+  state.layout.cols[key] = Math.max(colMin(key), widest);
+  saveLayout();
+  applyColumns();
+}
+
+function startPanelDrag(ev, which) {
+  if (ev.button !== 0) return;
+  ev.preventDefault();
+  const splitter = ev.currentTarget;
+  const panelEl = which === "sidebar" ? $("sidebar") : $("page-wrap");
+  const startX = ev.clientX;
+  const startW = panelEl.getBoundingClientRect().width;
+  splitter.classList.add("dragging");
+  document.body.classList.add("resizing");
+  const onMove = (e) => {
+    state.layout[which] = Math.round(startW + e.clientX - startX);
+    applyPanels();
+    state.layout[which] = Math.round(panelEl.getBoundingClientRect().width);  // keep the clamped value
+    if (state.doc) applyColumns();
+  };
+  const onUp = () => {
+    window.removeEventListener("mousemove", onMove);
+    window.removeEventListener("mouseup", onUp);
+    splitter.classList.remove("dragging");
+    document.body.classList.remove("resizing");
+    saveLayout();
+  };
+  window.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", onUp);
+}
+
+$("split-sidebar").addEventListener("mousedown", (ev) => startPanelDrag(ev, "sidebar"));
+$("split-page").addEventListener("mousedown", (ev) => startPanelDrag(ev, "page"));
+$("reset-layout").addEventListener("click", () => {
+  state.layout = { sidebar: null, page: null, cols: {} };
+  try { localStorage.removeItem(LAYOUT_KEY); } catch (e) { /* storage unavailable */ }
+  applyPanels();
+  if (state.doc) { fitStatusColumn(); applyColumns(); }
+  message("The layout was reset.");
+});
+window.addEventListener("resize", () => { applyPanels(); if (state.doc) applyColumns(); });
+setupColumnHandles();
+applyPanels();
 
 // Hide rows that the filter excludes (without re-selecting; select() is called by the caller).
 function applyFilterRows() {
