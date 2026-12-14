@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>labsheet - review</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header>
+  <span class="brand">labsheet</span>
+  <span class="sub">lab results review (synthetic data, no medical interpretation)</span>
+  <span class="spacer"></span>
+  <label class="button" id="upload-label">Upload PDF / photo<input type="file" id="upload" accept=".pdf,.png,.jpg,.jpeg" hidden></label>
+  <button id="compare-open" type="button">Before / after</button>
+</header>
+<main>
+  <nav id="sidebar">
+    <div id="message" role="status"></div>
+    <ul id="doc-list"></ul>
+  </nav>
+  <section id="viewer" hidden>
+    <div id="page-wrap">
+      <div id="page-nav"></div>
+      <div id="page">
+        <img id="page-img" alt="Document page">
+        <div id="bbox"></div>
+      </div>
+    </div>
+    <div id="panel">
+      <div id="doc-head"></div>
+      <div id="doc-flags"></div>
+      <div id="keys">Keys: <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> confirm · <kbd>E</kbd> edit ·
+        <kbd>A</kbd> confirm all auto_ok · <kbd>Esc</kbd> cancel edit</div>
+      <table id="values">
+        <thead><tr><th>Status</th><th>Parameter</th><th>Value</th><th>Unit</th><th>Canonical</th><th>Reference</th><th>Why flagged</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+  <section id="compare" hidden>
+    <div class="compare-controls">
+      <label>Before <select id="cmp-a"></select></label>
+      <label>After <select id="cmp-b"></select></label>
+      <button id="cmp-run" type="button">Compare</button>
+      <a id="cmp-csv" class="button disabled" href="#">Export CSV</a>
+      <a id="cmp-xlsx" class="button disabled" href="#">Export XLSX</a>
+      <button id="compare-close" type="button">Close</button>
+    </div>
+    <div id="cmp-note"></div>
+    <table id="cmp-table">
+      <thead><tr><th>Parameter</th><th>Before</th><th>After</th><th>Change</th><th>Change %</th><th>Direction</th><th>Before in ref.</th><th>After in ref.</th><th>Note</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>

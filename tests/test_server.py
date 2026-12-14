@@ -1,0 +1,110 @@
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from labsheet.audit import verify
+from labsheet.pipeline import process_file
+from labsheet.server import create_app
+from tests.conftest import PASSES, FakeExtractor
+
+
+@pytest.fixture
+def setup(synthetic, cfg):
+    out, truths = synthetic
+    t = next(t for t in truths.values() if t.kind == "pdf_text" and not t.attack)
+    doc = process_file(out / t.source_file, cfg, FakeExtractor(t), PASSES)
+    app = create_app(cfg, extractor_factory=lambda: (FakeExtractor(t), PASSES))
+    client = TestClient(app)
+    token = client.get("/api/session").json()["csrf_token"]
+    return client, token, doc, cfg, out, truths
+
+
+def test_security_headers_and_index(setup):
+    client, *_ = setup
+    r = client.get("/")
+    assert r.status_code == 200
+    csp = r.headers["content-security-policy"]
+    assert "script-src 'self'" in csp and "unsafe-inline" not in csp
+    assert r.headers["x-frame-options"] == "DENY"
+    js = client.get("/static/app.js").text
+    assert ".innerHTML" not in js and "insertAdjacentHTML" not in js and "eval(" not in js
+    assert client.get("/static/../config.yaml").status_code == 404
+    assert client.get("/static/index.html").status_code == 404  # only the two allowed assets
+
+
+def test_document_list_and_detail(setup):
+    client, _, doc, *_ = setup
+    docs = client.get("/api/documents").json()
+    assert [d["id"] for d in docs] == [doc.id]
+    detail = client.get(f"/api/documents/{doc.id}").json()
+    statuses = [detail["measurements"][i]["status"] for i in detail["review_order"]]
+    rank = {"critical": 0, "needs_review": 1, "auto_ok": 2}
+    assert statuses == sorted(statuses, key=lambda s: rank[s])
+    assert client.get(f"/api/documents/{doc.id}/pages/1").headers["content-type"] == "image/png"
+
+
+@pytest.mark.parametrize("path", ["/api/documents/..%2F..%2Fetc", "/api/documents/ABC", "/api/documents/x/pages/1",
+                                  "/api/documents/000000000000/pages/1"])
+def test_no_path_traversal(setup, path):
+    client, *_ = setup
+    assert client.get(path).status_code == 404
+
+
+def test_post_requires_csrf_token(setup):
+    client, token, doc, *_ = setup
+    url = f"/api/documents/{doc.id}/measurements/0/confirm"
+    assert client.post(url).status_code == 403
+    assert client.post(url, headers={"X-CSRF-Token": "wrong"}).status_code == 403
+    assert client.post(url, headers={"X-CSRF-Token": token}).status_code == 200
+
+
+def test_confirm_correct_and_audit_chain(setup):
+    client, token, doc, cfg, *_ = setup
+    h = {"X-CSRF-Token": token}
+    r = client.post(f"/api/documents/{doc.id}/measurements/0/correct", headers=h,
+                    json={"value_raw": "99,5", "unit_raw": doc.measurements[0].unit_raw})
+    assert r.status_code == 200 and r.json()["status"] == "corrected" and r.json()["value"] == 99.5
+    assert client.post(f"/api/documents/{doc.id}/measurements/0/correct", headers=h,
+                       json={"value_raw": "abc"}).status_code == 422
+    confirmed = client.post(f"/api/documents/{doc.id}/confirm-auto-ok", headers=h).json()["confirmed"]
+    detail = client.get(f"/api/documents/{doc.id}").json()
+    assert all(detail["measurements"][i]["status"] == "confirmed" for i in confirmed)
+    log = Path(cfg["paths"]["audit_log"])
+    entries = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert entries[0]["action"] == "correct" and entries[0]["new"]["value_raw"] == "99,5"
+    assert entries[0]["old"]["value_raw"] == doc.measurements[0].value_raw
+    assert len(entries) == 1 + len(confirmed)
+    assert verify(log)[0]
+
+
+def test_audit_tampering_is_detected(tmp_path):
+    from labsheet.audit import append
+
+    log = tmp_path / "audit.jsonl"
+    for i in range(3):
+        append(log, "confirm", "abc", i, "TSH", {"value_raw": "1"}, {"value_raw": "1"})
+    assert verify(log) == (True, "Audit log intact: 3 entries.")
+    lines = log.read_text(encoding="utf-8").splitlines()
+    tampered = json.loads(lines[1])
+    tampered["new"]["value_raw"] = "2"
+    log.write_text("\n".join([lines[0], json.dumps(tampered), lines[2]]) + "\n", encoding="utf-8")
+    ok, msg = verify(log)
+    assert not ok and "Line 2" in msg
+    log.write_text("\n".join([lines[0], lines[2]]) + "\n", encoding="utf-8")  # deleted entry
+    assert not verify(log)[0]
+
+
+def test_upload_processes_and_rejects(setup):
+    client, token, _, _, out, truths = setup
+    t = next(t for t in truths.values() if t.kind == "pdf_text")
+    h = {"X-CSRF-Token": token, "X-File-Name": "..%2F..%2Fsecret.pdf"}
+    r = client.post("/api/documents", headers=h, content=(out / t.source_file).read_bytes())
+    assert r.status_code == 200
+    new_id = r.json()["id"]
+    detail = client.get(f"/api/documents/{new_id}").json()
+    assert detail["source_file"] == "secret.pdf"
+    bad = next(t for t in truths.values() if t.malicious == "fake_extension")
+    r = client.post("/api/documents", headers=h, content=(out / bad.source_file).read_bytes())
+    assert r.status_code == 422 and "Unsupported file type" in r.json()["detail"]

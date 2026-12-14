@@ -10,13 +10,28 @@ from labsheet import __version__
 from labsheet.config import DEFAULT_CONFIG_PATH, ConfigError, load_config
 
 
-def _not_implemented(command: str, milestone: str) -> int:
-    print(f"labsheet {command}: not implemented yet (planned for milestone {milestone}).", file=sys.stderr)
-    return 1
-
-
 def cmd_serve(args: argparse.Namespace) -> int:
-    return _not_implemented("serve", "M4")
+    from labsheet.server import serve
+
+    cfg = args.cfg
+    if args.work:
+        cfg["paths"]["work_dir"] = str(args.work)
+    host = args.host or cfg["server"]["host"]
+    port = args.port or cfg["server"]["port"]
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        print(f"labsheet: warning: listening on {host}; the UI has no login (see SECURITY.md).", file=sys.stderr)
+    print(f"labsheet: review UI at http://{'127.0.0.1' if host in ('0.0.0.0', '::') else host}:{port}/ "
+          f"(documents from {cfg['paths']['work_dir']})")
+    serve(cfg, host, port)
+    return 0
+
+
+def cmd_audit(args: argparse.Namespace) -> int:
+    from labsheet.audit import verify
+
+    ok, msg = verify(Path(args.cfg["paths"]["audit_log"]))
+    print(msg, file=sys.stdout if ok else sys.stderr)
+    return 0 if ok else 1
 
 
 def cmd_extract(args: argparse.Namespace) -> int:
@@ -116,6 +131,8 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="start the review web UI (localhost only by default)")
     serve.add_argument("--host", help="interface to listen on (default: from config, 127.0.0.1)")
     serve.add_argument("--port", type=int, help="port to listen on (default: from config)")
+    serve.add_argument("--work", type=Path, help="work directory with processed documents (default: from config), "
+                       "e.g. data/work/eval/opus_sonnet to review the documents of the last evaluation")
     serve.set_defaults(func=cmd_serve)
 
     extract = sub.add_parser("extract", help="extract measurements from one file and print Document JSON")
@@ -141,6 +158,10 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--no-ocr-check", action="store_true",
                           help="skip the OCR check of masked images in the PII-leak metric")
     evaluate.set_defaults(func=cmd_eval)
+
+    audit = sub.add_parser("audit", help="verify the hash chain of the audit log")
+    audit.add_argument("action", choices=["verify"])
+    audit.set_defaults(func=cmd_audit)
 
     return parser
 

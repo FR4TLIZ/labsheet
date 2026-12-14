@@ -1,0 +1,213 @@
+"""Review web UI (`labsheet serve`): FastAPI + one static HTML page with plain JS.
+
+Security: binds to 127.0.0.1 by default; strict Content-Security-Policy (no inline scripts);
+documents and pages are addressed only by validated ids, never by file paths; every state change is
+a POST carrying a per-process CSRF token; every decision goes to the append-only audit log.
+"""
+
+import hmac
+import re
+import secrets
+import tempfile
+import threading
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel
+
+from labsheet import audit
+from labsheet.analytes import load_dictionary, parse_number
+from labsheet.ingest import RejectedFile
+from labsheet.models import Document
+from labsheet.pipeline import list_documents, load_document, save_document
+from labsheet.signals import STATUS_ORDER
+
+STATIC = Path(__file__).resolve().parent / "static"
+DOC_ID = re.compile(r"^[0-9a-f]{12}$")
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
+       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
+class Correction(BaseModel):
+    value_raw: str
+    unit_raw: str | None = None
+
+
+def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
+    app = FastAPI(title="labsheet", docs_url=None, redoc_url=None, openapi_url=None)
+    csrf_token = secrets.token_urlsafe(32)
+    lock = threading.Lock()
+    work = Path(cfg["paths"]["work_dir"])
+    audit_path = Path(cfg["paths"]["audit_log"])
+    d = load_dictionary()
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        if request.method not in ("GET", "HEAD"):
+            sent = request.headers.get("x-csrf-token", "")
+            if not hmac.compare_digest(sent, csrf_token):
+                return JSONResponse({"detail": "Missing or invalid CSRF token."}, status_code=403)
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = CSP
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def doc_or_404(doc_id: str) -> Document:
+        if not DOC_ID.fullmatch(doc_id):
+            raise HTTPException(404, "Unknown document.")
+        try:
+            return load_document(doc_id, cfg)
+        except FileNotFoundError:
+            raise HTTPException(404, "Unknown document.") from None
+
+    @app.get("/")
+    def index():
+        return FileResponse(STATIC / "index.html", media_type="text/html")
+
+    @app.get("/static/{name}")
+    def static(name: str):
+        allowed = {"app.js": "text/javascript", "app.css": "text/css"}
+        if name not in allowed:
+            raise HTTPException(404)
+        return FileResponse(STATIC / name, media_type=allowed[name])
+
+    @app.get("/api/session")
+    def session():
+        return {"csrf_token": csrf_token}
+
+    @app.get("/api/documents")
+    def documents():
+        out = []
+        for doc in list_documents(cfg):
+            counts: dict[str, int] = {}
+            for m in doc.measurements:
+                counts[m.status] = counts.get(m.status, 0) + 1
+            out.append({"id": doc.id, "source_file": doc.source_file, "kind": doc.kind, "lab_name": doc.lab_name,
+                        "collected_at": doc.collected_at, "patient_ref": doc.patient_ref, "counts": counts,
+                        "doc_flags": [f.model_dump() for f in doc.doc_flags]})
+        out.sort(key=lambda x: x["source_file"])
+        return out
+
+    @app.get("/api/documents/{doc_id}")
+    def document(doc_id: str):
+        doc = doc_or_404(doc_id)
+        data = doc.model_dump(mode="json")
+        order = sorted(range(len(doc.measurements)), key=lambda i: (STATUS_ORDER[doc.measurements[i].status], i))
+        data["review_order"] = order
+        return data
+
+    @app.get("/api/documents/{doc_id}/pages/{number}")
+    def page_image(doc_id: str, number: int):
+        doc = doc_or_404(doc_id)
+        if not 1 <= number <= doc.pages:
+            raise HTTPException(404)
+        path = work / doc_id / f"page-{number}.png"
+        if not path.exists():
+            raise HTTPException(404)
+        return FileResponse(path, media_type="image/png")
+
+    def update(doc_id: str, index: int, action: str, change) -> dict:
+        with lock:
+            doc = doc_or_404(doc_id)
+            if not 0 <= index < len(doc.measurements):
+                raise HTTPException(404, "Unknown measurement.")
+            m = doc.measurements[index]
+            old = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
+            change(m)
+            new = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
+            save_document(doc, cfg)
+            audit.append(audit_path, action, doc_id, index, m.raw_name, old, new)
+            return m.model_dump(mode="json")
+
+    @app.post("/api/documents/{doc_id}/measurements/{index}/confirm")
+    def confirm(doc_id: str, index: int):
+        def change(m):
+            m.status = "confirmed"
+        return update(doc_id, index, "confirm", change)
+
+    @app.post("/api/documents/{doc_id}/measurements/{index}/correct")
+    def correct(doc_id: str, index: int, body: Correction):
+        value, qualifier = parse_number(body.value_raw)
+        if value is None:
+            raise HTTPException(422, "Value is not a number.")
+        unit_raw = (body.unit_raw or "").strip() or None
+
+        def change(m):
+            m.value_raw, m.value, m.qualifier = body.value_raw.strip(), value, qualifier
+            if unit_raw is not None:
+                m.unit_raw = unit_raw
+            if m.analyte and d.is_known_unit(m.analyte, m.unit_raw):
+                m.value_canonical, m.unit = d.to_canonical(m.analyte, value, m.unit_raw)
+            else:
+                m.value_canonical, m.unit = None, None
+            m.status = "corrected"
+        return update(doc_id, index, "correct", change)
+
+    @app.post("/api/documents/{doc_id}/confirm-auto-ok")
+    def confirm_auto(doc_id: str):
+        with lock:
+            doc = doc_or_404(doc_id)
+            changed = []
+            for i, m in enumerate(doc.measurements):
+                if m.status == "auto_ok":
+                    m.status = "confirmed"
+                    changed.append(i)
+                    audit.append(audit_path, "confirm_auto_ok", doc_id, i, m.raw_name,
+                                 {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": "auto_ok"},
+                                 {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": "confirmed"})
+            save_document(doc, cfg)
+            return {"confirmed": changed}
+
+    @app.post("/api/documents")
+    async def upload(request: Request):
+        if extractor_factory is None:
+            raise HTTPException(503, "Uploads are disabled.")
+        limit = int(cfg["input"]["max_file_mb"]) * 1024 * 1024
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > limit:
+                raise HTTPException(413, f"File is larger than {cfg['input']['max_file_mb']} MB.")
+        if not body:
+            raise HTTPException(400, "Empty upload.")
+        from starlette.concurrency import run_in_threadpool
+
+        from labsheet.llm import BudgetExceeded, FatalAPIError
+        from labsheet.pipeline import process_file
+
+        # The browser may send the original file name; it is only displayed, never used as a path.
+        from urllib.parse import unquote
+
+        name = unquote(request.headers.get("x-file-name", "upload"))
+        name = re.sub(r"[\x00-\x1f\x7f]", "", name.replace("\\", "/").rsplit("/", 1)[-1])[:100] or "upload"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "upload"
+            path.write_bytes(bytes(body))
+            extractor, passes = extractor_factory()
+            try:
+                doc = await run_in_threadpool(process_file, path, cfg, extractor, passes, None, name)
+            except RejectedFile as exc:
+                raise HTTPException(422, str(exc)) from None
+            except (BudgetExceeded, FatalAPIError) as exc:
+                raise HTTPException(503, str(exc)) from None
+        return {"id": doc.id}
+
+    return app
+
+
+def serve(cfg: dict, host: str, port: int) -> None:
+    import uvicorn
+
+    from labsheet.llm import Budget, ClaudeExtractor, passes_from_config
+
+    budget = Budget.from_config(cfg)
+
+    def factory():
+        return (ClaudeExtractor(cfg, budget, cache_dir=Path(cfg["paths"]["work_dir"]) / "cache"),
+                passes_from_config(cfg))
+
+    uvicorn.run(create_app(cfg, factory), host=host, port=port, log_level="warning", server_header=False)

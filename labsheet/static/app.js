@@ -1,0 +1,320 @@
+"use strict";
+// Review UI. Every string from documents or the model is inserted with textContent, never innerHTML.
+
+const state = { csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false };
+const $ = (id) => document.getElementById(id);
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined && text !== null) e.textContent = String(text);
+  if (cls) e.className = cls;
+  return e;
+}
+
+function message(text, isError) {
+  const m = $("message");
+  m.textContent = text || "";
+  m.className = isError ? "error" : "";
+}
+
+async function api(path, options = {}) {
+  const opts = { ...options, headers: { ...(options.headers || {}) } };
+  if (opts.method && opts.method !== "GET") opts.headers["X-CSRF-Token"] = state.csrf;
+  const res = await fetch(path, opts);
+  if (!res.ok) {
+    let detail = res.statusText;
+    try { detail = (await res.json()).detail || detail; } catch (e) { /* not JSON */ }
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
+const fmt = (x) => (x === null || x === undefined ? "" : Number(x.toPrecision(6)).toString());
+
+// ---------------------------------------------------------------- document list
+
+async function loadList(selectId) {
+  state.docs = await api("/api/documents");
+  const list = $("doc-list");
+  list.replaceChildren();
+  for (const d of state.docs) {
+    const li = el("li");
+    li.dataset.id = d.id;
+    li.append(el("div", d.source_file, "file"));
+    li.append(el("div", [d.lab_name || "unknown lab", d.collected_at || "no date", d.kind].join(" · "), "meta"));
+    const counts = el("div");
+    for (const s of ["critical", "needs_review", "auto_ok", "confirmed", "corrected"]) {
+      if (d.counts[s]) counts.append(el("span", `${d.counts[s]} ${s.replace("_", " ")}`, `pill ${s}`));
+    }
+    if (d.doc_flags.length) counts.append(el("span", "⚠ document flag", "pill critical"));
+    li.append(counts);
+    li.addEventListener("click", () => openDoc(d.id));
+    list.append(li);
+  }
+  if (!state.docs.length) message("No documents yet. Upload a PDF or photo, or run `labsheet extract`.");
+  if (selectId) openDoc(selectId);
+}
+
+// ---------------------------------------------------------------- document view
+
+async function openDoc(id, keepSel) {
+  const doc = await api(`/api/documents/${encodeURIComponent(id)}`);
+  state.doc = doc;
+  state.order = doc.review_order;
+  if (!keepSel) state.sel = 0;
+  state.editing = false;
+  $("compare").hidden = true;
+  $("viewer").hidden = false;
+  for (const li of $("doc-list").children) li.classList.toggle("active", li.dataset.id === id);
+  $("doc-head").textContent = `${doc.source_file} — ${doc.lab_name || "unknown lab"}, collected ${doc.collected_at || "?"} (${doc.kind}; sent to model: ${doc.input_sent_to_model})`;
+  const flags = $("doc-flags");
+  flags.replaceChildren();
+  for (const f of doc.doc_flags) flags.append(el("div", `${f.code}: ${f.message}`, "banner"));
+  const nav = $("page-nav");
+  nav.replaceChildren();
+  if (doc.pages > 1) {
+    for (let p = 1; p <= doc.pages; p++) {
+      const b = el("button", `Page ${p}`);
+      b.type = "button";
+      b.addEventListener("click", () => showPage(p));
+      nav.append(b);
+    }
+  }
+  renderTable();
+  select(state.sel);
+}
+
+function showPage(n) {
+  if (state.page === n && $("page-img").dataset.doc === state.doc.id) return;
+  state.page = n;
+  const img = $("page-img");
+  img.dataset.doc = state.doc.id;
+  img.src = `/api/documents/${encodeURIComponent(state.doc.id)}/pages/${n}`;
+}
+
+function renderTable() {
+  const tbody = $("values").tBodies[0];
+  tbody.replaceChildren();
+  state.order.forEach((idx, pos) => {
+    const m = state.doc.measurements[idx];
+    const tr = el("tr", undefined, m.status);
+    tr.dataset.pos = pos;
+    tr.append(el("td", m.status.replace("_", " "), "status"));
+    const name = el("td", m.raw_name);
+    if (m.analyte) name.title = `dictionary: ${m.analyte}`;
+    tr.append(name);
+    tr.append(el("td", m.value_raw));
+    tr.append(el("td", m.unit_raw || ""));
+    tr.append(el("td", m.value_canonical !== null ? `${fmt(m.value_canonical)} ${m.unit || ""}` : ""));
+    tr.append(el("td", m.ref_raw || ""));
+    tr.append(el("td", m.flags.map((f) => f.message).join("; "), "flags"));
+    tr.addEventListener("click", () => select(pos));
+    tbody.append(tr);
+  });
+}
+
+function select(pos) {
+  if (!state.order.length) { $("bbox").style.display = "none"; showPage(1); return; }
+  state.sel = Math.max(0, Math.min(pos, state.order.length - 1));
+  const rows = $("values").tBodies[0].rows;
+  for (const r of rows) r.classList.toggle("selected", Number(r.dataset.pos) === state.sel);
+  const row = rows[state.sel];
+  if (row) row.scrollIntoView({ block: "nearest" });
+  const m = state.doc.measurements[state.order[state.sel]];
+  showPage(m.page || 1);
+  const box = $("bbox");
+  if (m.bbox) {
+    const [x0, y0, x1, y1] = m.bbox;
+    const pad = 0.006;
+    box.style.left = `${(x0 - pad) * 100}%`;
+    box.style.top = `${(y0 - pad) * 100}%`;
+    box.style.width = `${(x1 - x0 + 2 * pad) * 100}%`;
+    box.style.height = `${(y1 - y0 + 2 * pad) * 100}%`;
+    box.style.display = "block";
+    const wrap = $("page-wrap");
+    const img = $("page-img");
+    const target = y0 * img.clientHeight - wrap.clientHeight / 3;
+    wrap.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
+  } else {
+    box.style.display = "none";
+  }
+}
+
+async function confirmSelected() {
+  const idx = state.order[state.sel];
+  await api(`/api/documents/${state.doc.id}/measurements/${idx}/confirm`, { method: "POST" });
+  await refreshAfterChange(state.sel + 1);
+}
+
+async function confirmAllAutoOk() {
+  const res = await api(`/api/documents/${state.doc.id}/confirm-auto-ok`, { method: "POST" });
+  message(`Confirmed ${res.confirmed.length} auto_ok value(s).`);
+  await refreshAfterChange(0);
+}
+
+async function refreshAfterChange(nextSel) {
+  const id = state.doc.id;
+  const keepOrder = state.order.slice();
+  const doc = await api(`/api/documents/${encodeURIComponent(id)}`);
+  state.doc = doc;
+  state.order = keepOrder; // keep rows in place while reviewing, so the cursor does not jump
+  renderTable();
+  select(nextSel);
+  updateListCounts(doc);
+}
+
+function updateListCounts(doc) {
+  const d = state.docs.find((x) => x.id === doc.id);
+  if (!d) return;
+  d.counts = {};
+  for (const m of doc.measurements) d.counts[m.status] = (d.counts[m.status] || 0) + 1;
+  loadList().then(() => {
+    for (const li of $("doc-list").children) li.classList.toggle("active", li.dataset.id === doc.id);
+  });
+}
+
+function startEdit() {
+  const row = $("values").tBodies[0].rows[state.sel];
+  if (!row) return;
+  const idx = state.order[state.sel];
+  const m = state.doc.measurements[idx];
+  state.editing = true;
+  const vIn = el("input");
+  vIn.value = m.value_raw;
+  const uIn = el("input");
+  uIn.value = m.unit_raw || "";
+  row.cells[2].replaceChildren(vIn);
+  row.cells[3].replaceChildren(uIn);
+  vIn.focus();
+  vIn.select();
+  const finish = async (save) => {
+    if (!state.editing) return;
+    state.editing = false;
+    if (!save) { renderTable(); select(state.sel); return; }
+    try {
+      await api(`/api/documents/${state.doc.id}/measurements/${idx}/correct`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value_raw: vIn.value, unit_raw: uIn.value }),
+      });
+      message(`Corrected ${m.raw_name}.`);
+      await refreshAfterChange(state.sel + 1);
+    } catch (e) {
+      message(e.message, true);
+      renderTable();
+      select(state.sel);
+    }
+  };
+  for (const input of [vIn, uIn]) {
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); finish(true); }
+      if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); finish(false); }
+      if (ev.key === "Tab") { ev.stopPropagation(); }
+    });
+  }
+}
+
+document.addEventListener("keydown", async (ev) => {
+  if (state.editing || !state.doc || $("viewer").hidden) return;
+  if (ev.target && ["INPUT", "SELECT", "TEXTAREA"].includes(ev.target.tagName)) return;
+  try {
+    if (ev.key === "ArrowDown") { ev.preventDefault(); select(state.sel + 1); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); select(state.sel - 1); }
+    else if (ev.key === "Enter") { ev.preventDefault(); await confirmSelected(); }
+    else if (ev.key === "e" || ev.key === "E") { ev.preventDefault(); startEdit(); }
+    else if (ev.key === "a" || ev.key === "A") { ev.preventDefault(); await confirmAllAutoOk(); }
+  } catch (e) {
+    message(e.message, true);
+  }
+});
+
+// ---------------------------------------------------------------- upload
+
+$("upload").addEventListener("change", async (ev) => {
+  const file = ev.target.files[0];
+  ev.target.value = "";
+  if (!file) return;
+  message(`Processing ${file.name}… (OCR and two model passes, usually 10-30 s)`);
+  try {
+    const res = await api("/api/documents", {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
+      body: file,
+    });
+    message(`Processed ${file.name}.`);
+    await loadList(res.id);
+  } catch (e) {
+    message(`Rejected: ${e.message}`, true);
+  }
+});
+
+// ---------------------------------------------------------------- before / after
+
+function fillSelect(sel) {
+  sel.replaceChildren();
+  for (const d of state.docs) {
+    const o = el("option", `${d.source_file} — ${d.collected_at || "?"} — ${d.lab_name || "?"}`);
+    o.value = d.id;
+    sel.append(o);
+  }
+}
+
+$("compare-open").addEventListener("click", () => {
+  $("viewer").hidden = true;
+  $("compare").hidden = false;
+  fillSelect($("cmp-a"));
+  fillSelect($("cmp-b"));
+  if (state.docs.length > 1) $("cmp-b").selectedIndex = 1;
+});
+$("compare-close").addEventListener("click", () => {
+  $("compare").hidden = true;
+  if (state.doc) $("viewer").hidden = false;
+});
+
+$("cmp-run").addEventListener("click", async () => {
+  const a = $("cmp-a").value;
+  const b = $("cmp-b").value;
+  const tbody = $("cmp-table").tBodies[0];
+  tbody.replaceChildren();
+  $("cmp-note").textContent = "";
+  for (const id of ["cmp-csv", "cmp-xlsx"]) { $(id).classList.add("disabled"); $(id).href = "#"; }
+  try {
+    const res = await api(`/api/compare?before=${encodeURIComponent(a)}&after=${encodeURIComponent(b)}`);
+    for (const r of res.rows) {
+      const tr = el("tr", undefined, r.pending_review ? "pending" : "");
+      tr.append(el("td", r.parameter));
+      tr.append(el("td", r.before !== null ? `${fmt(r.before)} ${r.unit || ""}` : ""));
+      tr.append(el("td", r.after !== null ? `${fmt(r.after)} ${r.unit || ""}` : ""));
+      tr.append(el("td", r.change !== null ? fmt(r.change) : ""));
+      tr.append(el("td", r.change_pct !== null ? `${r.change_pct.toFixed(1)}%` : ""));
+      tr.append(el("td", r.direction || ""));
+      tr.append(el("td", r.before_in_range === null ? "" : r.before_in_range ? "yes" : "no"));
+      tr.append(el("td", r.after_in_range === null ? "" : r.after_in_range ? "yes" : "no"));
+      tr.append(el("td", r.note || ""));
+      tbody.append(tr);
+    }
+    const notes = [...res.warnings];
+    if (res.export_blocked) notes.push(`Export is blocked until all values are reviewed (${res.pending} pending).`);
+    $("cmp-note").textContent = notes.join(" ");
+    if (!res.export_blocked) {
+      const q = `before=${encodeURIComponent(a)}&after=${encodeURIComponent(b)}`;
+      $("cmp-csv").href = `/api/compare/export.csv?${q}`;
+      $("cmp-xlsx").href = `/api/compare/export.xlsx?${q}`;
+      for (const id of ["cmp-csv", "cmp-xlsx"]) $(id).classList.remove("disabled");
+    }
+  } catch (e) {
+    $("cmp-note").textContent = e.message;
+  }
+});
+
+// ---------------------------------------------------------------- start
+
+(async () => {
+  try {
+    state.csrf = (await api("/api/session")).csrf_token;
+    await loadList();
+    if (state.docs.length) openDoc(state.docs[0].id);
+  } catch (e) {
+    message(e.message, true);
+  }
+})();
