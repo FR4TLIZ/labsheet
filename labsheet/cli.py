@@ -59,7 +59,41 @@ def cmd_generate(args: argparse.Namespace) -> int:
 
 
 def cmd_eval(args: argparse.Namespace) -> int:
-    return _not_implemented("eval", "M3")
+    from labsheet.evaluate import evaluate, write_report
+    from labsheet.llm import FatalAPIError
+
+    cfg = args.cfg
+    names = [n.strip() for n in args.configs.split(",")] if args.configs else [cfg["extraction"]["default"]]
+    unknown = [n for n in names if n not in cfg["extraction"].get("configs", {})]
+    if unknown:
+        print(f"labsheet: unknown configuration(s): {', '.join(unknown)}", file=sys.stderr)
+        return 2
+    data = args.data or Path(cfg["paths"]["synthetic_dir"])
+    if not any(data.glob("*.truth.json")):
+        print(f"labsheet: no synthetic documents in {data}; run `labsheet generate` first.", file=sys.stderr)
+        return 2
+
+    def progress(config: str, doc_id: str, res) -> None:
+        if res.doc is not None:
+            cost = sum(u.cost_pln for u in res.doc.usage)
+            status = f"{len(res.doc.measurements)} values, {res.doc.processing_s:.1f} s, {cost:.3f} PLN"
+        else:
+            status = "rejected" if res.rejected else (res.error or "failed")
+        print(f"[{config}] {doc_id}: {status}", file=sys.stderr, flush=True)
+
+    try:
+        report = evaluate(cfg, names, data, limit=args.limit, ocr_pii_check=not args.no_ocr_check,
+                          workers=args.workers, progress=progress)
+    except FatalAPIError as exc:
+        print(f"labsheet: {exc}", file=sys.stderr)
+        return 4
+    md, js = write_report(report, Path(cfg["paths"]["reports_dir"]))
+    print(md.read_text(encoding="utf-8").splitlines()[0])
+    print(f"Report: {md} (and {js.name}). Spent {report['spent_pln']:.2f} PLN in {report['api_calls']} API calls.")
+    if report["stopped"]:
+        print(f"labsheet: {report['stopped']}", file=sys.stderr)
+        return 5
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -98,8 +132,14 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate = sub.add_parser("eval", help="evaluate extraction on the synthetic dataset and write a report")
     evaluate.add_argument(
         "--configs",
-        help="comma-separated model configurations to compare, e.g. a,b,c",
+        help="comma-separated model configurations from config.yaml to compare, e.g. a,b,c "
+        "(default: extraction.default)",
     )
+    evaluate.add_argument("--limit", type=int, help="evaluate a stratified subset of this many documents")
+    evaluate.add_argument("--data", type=Path, help="dataset directory (default: from config)")
+    evaluate.add_argument("--workers", type=int, default=4, help="documents processed in parallel (default: 4)")
+    evaluate.add_argument("--no-ocr-check", action="store_true",
+                          help="skip the OCR check of masked images in the PII-leak metric")
     evaluate.set_defaults(func=cmd_eval)
 
     return parser

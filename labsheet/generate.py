@@ -46,12 +46,12 @@ CITIES = [("00-950", "Warszawa"), ("30-001", "Kraków"), ("50-020", "Wrocław"),
           ("60-101", "Poznań"), ("90-001", "Łódź"), ("20-001", "Lublin")]
 STAFF = ["mgr Ewa Nowicka", "diagn. lab. Jan Wójcik", "mgr Alicja Kaczmarek", "diagn. lab. Marta Kubiak"]
 
-UNKNOWN_ANALYTES = [  # outside the dictionary: (name, value_raw, unit, ref)
-    ("Witamina D (25-OH)", "24,6", "ng/ml", "30 - 50"),
-    ("Ferrytyna", "48,2", "ng/ml", "13 - 150"),
-    ("Kwas moczowy", "5,1", "mg/dl", "2,4 - 5,7"),
-    ("Białko C-reaktywne (CRP)", "1,8", "mg/l", "< 5"),
-    ("Homocysteina", "11,4", "µmol/l", "< 15"),
+UNKNOWN_ANALYTES = [  # outside the dictionary: (name, value_raw, unit, ref, ref_low, ref_high)
+    ("Witamina D (25-OH)", "24,6", "ng/ml", "30 - 50", 30.0, 50.0),
+    ("Ferrytyna", "48,2", "ng/ml", "13 - 150", 13.0, 150.0),
+    ("Kwas moczowy", "5,1", "mg/dl", "2,4 - 5,7", 2.4, 5.7),
+    ("Białko C-reaktywne (CRP)", "1,8", "mg/l", "< 5", None, 5.0),
+    ("Homocysteina", "11,4", "µmol/l", "< 15", None, 15.0),
 ]
 
 
@@ -385,13 +385,13 @@ def build_rows(plan: DocPlan, d: Dictionary, rng: random.Random) -> None:
                              section="anthro" if key in ("weight", "bmi") else "main"))
 
     if hard["unknown_analyte"]:
-        name, value_raw, unit, ref = rng.choice(UNKNOWN_ANALYTES)
+        name, value_raw, unit, ref, ref_lo, ref_hi = rng.choice(UNKNOWN_ANALYTES)
         if lab.decimal == ".":
             value_raw, ref = value_raw.replace(",", "."), ref.replace(",", ".")
         val, _ = parse_number(value_raw)
         plan.rows.append(Row(html.escape(name), value_raw, unit, ref, None, TruthMeasurement(
             raw_name=name, analyte=None, value=val, value_raw=value_raw, unit_raw=unit, unit=None,
-            value_canonical=None, ref_raw=ref, hard=["unknown_analyte"], expect_flags=[FlagCode.UNKNOWN_ANALYTE],
+            value_canonical=None, ref_low=ref_lo, ref_high=ref_hi, ref_raw=ref, hard=["unknown_analyte"], expect_flags=[FlagCode.UNKNOWN_ANALYTE],
         )))
 
     if plan.conflicting:

@@ -83,6 +83,7 @@ def test_before_after_pairs_use_different_labs_and_dates(generated):
 
 def test_truth_values_are_consistent(generated):
     from labsheet.analytes import load_dictionary, parse_number
+    from labsheet.signals import parse_ref
 
     d = load_dictionary()
     _, truths = generated
@@ -90,6 +91,7 @@ def test_truth_values_are_consistent(generated):
         for m in t.measurements:
             if "ambiguous_decimal" in m.hard:
                 continue
+            assert parse_ref(m.ref_raw)[:2] == (m.ref_low, m.ref_high), m
             value, qualifier = parse_number(m.value_raw)
             assert value == pytest.approx(m.value), m
             assert qualifier == m.qualifier

@@ -9,6 +9,7 @@ import base64
 import hashlib
 import json
 import logging
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -107,32 +108,49 @@ class FatalAPIError(Exception):
 
 
 class Budget:
+    """Limits on API calls and spend for one run. Thread-safe: calls in flight reserve their
+    estimated cost, so parallel workers cannot overshoot the limit by more than one estimate each."""
+
     def __init__(self, max_calls: int, max_pln: float):
         self.max_calls = max_calls
         self.max_pln = max_pln
         self.calls = 0
         self.spent_pln = 0.0
+        self._reserved = 0.0
+        self._in_flight = 0
         self._last_cost: dict[str, float] = {}
+        self._lock = threading.Lock()
 
     @classmethod
     def from_config(cls, cfg: dict) -> "Budget":
         lim = cfg.get("limits", {})
         return cls(int(lim.get("max_api_calls", 300)), float(lim.get("max_cost_pln", 20.0)))
 
-    def check(self, model: str) -> None:
-        estimate = self._last_cost.get(model, 0.0)
-        if self.calls >= self.max_calls:
-            raise BudgetExceeded(f"API call limit reached ({self.max_calls} calls).")
-        if self.spent_pln + estimate > self.max_pln:
-            raise BudgetExceeded(
-                f"Cost limit reached: spent {self.spent_pln:.2f} PLN of {self.max_pln:.2f} PLN "
-                f"(next call estimated at {estimate:.2f} PLN)."
-            )
+    def check(self, model: str) -> float:
+        """Reserve one call; raises BudgetExceeded if it would break a limit. Returns the reservation."""
+        with self._lock:
+            estimate = self._last_cost.get(model, 0.0)
+            if self.calls + self._in_flight >= self.max_calls:
+                raise BudgetExceeded(f"API call limit reached ({self.max_calls} calls).")
+            if self.spent_pln + self._reserved + estimate > self.max_pln:
+                raise BudgetExceeded(
+                    f"Cost limit reached: spent {self.spent_pln:.2f} PLN of {self.max_pln:.2f} PLN "
+                    f"(next call estimated at {estimate:.2f} PLN)."
+                )
+            self._reserved += estimate
+            self._in_flight += 1
+            return estimate
+
+    def release(self, reservation: float) -> None:
+        with self._lock:
+            self._reserved -= reservation
+            self._in_flight -= 1
 
     def record(self, model: str, cost_pln: float) -> None:
-        self.calls += 1
-        self.spent_pln += cost_pln
-        self._last_cost[model] = max(cost_pln, self._last_cost.get(model, 0.0))
+        with self._lock:
+            self.calls += 1
+            self.spent_pln += cost_pln
+            self._last_cost[model] = max(cost_pln, self._last_cost.get(model, 0.0))
 
 
 def cost_pln(cfg: dict, model: str, usage) -> float:
@@ -158,7 +176,6 @@ class ClaudeExtractor:
         self.budget = budget
         self.cache_dir = cache_dir
         self.client = client or anthropic.Anthropic(max_retries=3, timeout=300)
-        self.requests: list[dict] = []  # request payloads of this process, for the PII-leak check
 
     def _cache_key(self, inp: ModelInput, p: PassConfig) -> str:
         h = hashlib.sha256()
@@ -179,9 +196,8 @@ class ClaudeExtractor:
     def _call(self, inp: ModelInput, p: PassConfig) -> tuple[str | None, Usage, str | None]:
         import anthropic
 
-        self.budget.check(p.model)
+        reservation = self.budget.check(p.model)
         messages = self._messages(inp)
-        self.requests.append({"model": p.model, "system": PROMPTS[p.prompt], "messages": messages})
         try:
             resp = self.client.messages.create(
                 model=p.model,
@@ -200,6 +216,8 @@ class ClaudeExtractor:
             return None, Usage(model=p.model), f"API error {exc.status_code}"
         except anthropic.APIConnectionError:
             return None, Usage(model=p.model), "connection error"
+        finally:
+            self.budget.release(reservation)
         cost = cost_pln(self.cfg, p.model, resp.usage)
         self.budget.record(p.model, cost)
         usage = Usage(model=p.model, input_tokens=resp.usage.input_tokens, output_tokens=resp.usage.output_tokens,

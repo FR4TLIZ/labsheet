@@ -76,7 +76,11 @@ def process_file(src: Path, cfg: dict, extractor: Extractor, passes: list[PassCo
         doc.doc_flags.append(Flag(code=FlagCode.SUSPECTED_INJECTION,
                                   message="Document contains text that looks like instructions to an AI system"))
 
+    t_calls = time.monotonic()
     results: list[PassResult] = [extractor.extract(inp, p) for p in passes]
+    # Cached passes report the duration of the original call, so timings stay comparable.
+    model_s = sum(r.seconds for r in results)
+    local_s = time.monotonic() - t_calls
     for p, r in zip(passes, results):
         doc.usage += r.usage
         if r.output is None:
@@ -90,7 +94,7 @@ def process_file(src: Path, cfg: dict, extractor: Extractor, passes: list[PassCo
         doc.lab_name = first.lab_name
         doc.collected_at = first.collected_at if _iso_date(first.collected_at) else None
     assign_statuses(doc, d)
-    doc.processing_s = round(time.monotonic() - t0, 2)
+    doc.processing_s = round(time.monotonic() - t0 - local_s + model_s, 2)
     save_document(doc, cfg)
     log.info("processed doc=%s kind=%s measurements=%d flags=%d seconds=%.1f", doc.id, doc.kind,
              len(doc.measurements), len(doc.doc_flags), doc.processing_s)
