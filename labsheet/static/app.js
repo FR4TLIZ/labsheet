@@ -241,7 +241,8 @@ function reasonsFor(idx) {
 // A table cell that wraps instead of cutting. Units may break after a slash ("ml/min/" + "1.73 m²").
 function cell(text, cls) {
   const td = el("td", undefined, cls);
-  const parts = plain(text || "").split("/");
+  // "1.73 m²" stays together, so the unit breaks after a slash rather than before "m²".
+  const parts = plain(text || "").replace(/(\d) (m²)/g, "$1\u00a0$2").split("/");
   parts.forEach((part, i) => {
     td.append(document.createTextNode(i < parts.length - 1 ? `${part}/` : part));
     if (i < parts.length - 1) td.append(document.createElement("wbr"));

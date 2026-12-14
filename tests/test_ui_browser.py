@@ -257,7 +257,8 @@ def test_values_and_units_are_never_cut(browser, live, width):
         assert c["ellipsis"] != "ellipsis", c
         assert c["clipped"] <= 1, c
     egfr = page.locator("#values tbody tr:not(.reason)", has_text="eGFR")
-    assert "ml/min/1.73 m²" in egfr.locator("td.c-canonical").inner_text().replace("\n", " ")
+    canonical = egfr.locator("td.c-canonical").inner_text()
+    assert "ml/min/1.73\u00a0m²" in canonical.replace("\n", "")  # may wrap after the slash, never before m²
 
 
 def test_only_parameter_names_use_an_ellipsis_with_full_name_in_tooltip(browser, live):
