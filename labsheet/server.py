@@ -139,6 +139,8 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
             m = doc.measurements[index]
             old = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
             change(m)
+            if doc.doc_flags:
+                m.flag_acknowledged = acknowledged
             new = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
             save_document(doc, cfg)
             audit.append(audit_path, action, doc_id, index, m.raw_name, old, new, flag_record(doc, acknowledged))
@@ -184,6 +186,7 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
                     continue
                 old = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
                 m.status = "confirmed"
+                m.flag_acknowledged = True
                 changed.append(i)
                 audit.append(audit_path, "confirm_all_flagged", doc_id, i, m.raw_name, old,
                              {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": "confirmed"},

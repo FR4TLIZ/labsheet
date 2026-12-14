@@ -75,3 +75,19 @@ def test_document_warning_says_what_where_and_what_was_sent():
     assert w["sent"] == "Hidden text was removed before sending; the visible text was sent masked."
     assert w["consequence"] == "Because of this, every value in this document needs review."
     assert w["boxes"] == [{"page": 1, "bbox": [0.1, 0.5, 0.9, 0.52]}]
+
+
+@pytest.mark.parametrize("status, ack, expected", [
+    ("needs_review", None, "Review required: document is flagged (see warning above)."),
+    ("confirmed", True, "Confirmed after checking the flagged document against the original."),
+    ("corrected", True, "Confirmed after checking the flagged document against the original."),
+    ("confirmed", False, "Confirmed individually; document warning not acknowledged."),
+    ("corrected", None, "Confirmed individually; document warning not acknowledged."),
+])
+def test_reviewed_values_in_flagged_document_say_how_they_were_confirmed(status, ack, expected):
+    from labsheet.display import reasons
+    from labsheet.models import Flag, FlagCode
+
+    m = Measurement(raw_name="TSH", analyte="tsh", value=1.5, value_raw="1,5", unit_raw="µIU/ml", unit="µIU/ml",
+                    value_canonical=1.5, status=status, flag_acknowledged=ack)
+    assert reasons(m, D, [Flag(code=FlagCode.HIDDEN_TEXT, message="m")]) == [expected]

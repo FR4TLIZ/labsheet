@@ -215,3 +215,13 @@ def test_confirm_all_is_only_for_flagged_documents(setup):
     client.post(f"/api/documents/{doc.id}/measurements/0/confirm", headers={"X-CSRF-Token": token})
     entry = json.loads(Path(cfg["paths"]["audit_log"]).read_text(encoding="utf-8").splitlines()[-1])
     assert "document_flags" not in entry  # unflagged documents keep the plain record
+
+
+def test_reason_line_follows_acknowledgement(flagged):
+    client, h, doc, _ = flagged
+    client.post(f"/api/documents/{doc.id}/measurements/0/confirm", headers=h)
+    client.post(f"/api/documents/{doc.id}/confirm-all", headers=h, json={"acknowledged": True})
+    detail = client.get(f"/api/documents/{doc.id}").json()
+    assert detail["measurements"][0]["flag_acknowledged"] is False
+    assert detail["display"][0]["reasons"][-1] == "Confirmed individually; document warning not acknowledged."
+    assert detail["display"][1]["reasons"][-1] == "Confirmed after checking the flagged document against the original."

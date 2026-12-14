@@ -6,6 +6,8 @@ from labsheet.analytes import Dictionary
 from labsheet.models import Flag, FlagCode, Measurement
 
 DOCUMENT_REASON = "Review required: document is flagged (see warning above)."
+REVIEWED_ACKNOWLEDGED = "Confirmed after checking the flagged document against the original."
+REVIEWED_NOT_ACKNOWLEDGED = "Confirmed individually; document warning not acknowledged."
 
 
 def raw_decimals(value_raw: str | None) -> int:
@@ -80,7 +82,10 @@ def reasons(m: Measurement, d: Dictionary, doc_flags: list[Flag] | None = None) 
             out.append(f"Above configured critical threshold {fmt_number(a.critical_high, a.display_decimals)} {unit}.")
     out += [_sentence(f.message) for f in m.flags]
     if not out and doc_flags:
-        out.append(DOCUMENT_REASON)
+        if m.status in ("confirmed", "corrected"):
+            out.append(REVIEWED_ACKNOWLEDGED if m.flag_acknowledged else REVIEWED_NOT_ACKNOWLEDGED)
+        else:
+            out.append(DOCUMENT_REASON)
     return out
 
 

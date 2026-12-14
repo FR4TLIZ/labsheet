@@ -59,6 +59,8 @@ class Measurement(BaseModel):
     bbox: list[float] | None = None  # [x0, y0, x1, y1] as fractions of page width/height
     flags: list[Flag] = Field(default_factory=list)
     status: Status = "auto_ok"
+    # For decisions on a flagged document: did the reviewer confirm checking it against the original?
+    flag_acknowledged: bool | None = None
     # Value seen by the second extraction pass, kept for the review screen.
     alt_value_raw: str | None = None
     alt_unit_raw: str | None = None
