@@ -325,11 +325,24 @@ $("upload").addEventListener("change", async (ev) => {
 
 // ---------------------------------------------------------------- before / after
 
+// The sign of the change shows the direction, so there is no separate direction column.
+const signed = (s) => (s && !s.startsWith("-") && Number(s) !== 0 ? `+${s}` : s);
+
+// A sheet value with a small grey note when it is outside the reference range of its own lab.
+function sheetValue(value, inRange, r) {
+  const td = el("td", undefined, "num");
+  if (value === null) return td;
+  td.append(el("div", `${num(value, r.decimals)} ${r.unit_display || ""}`.trim()));
+  if (inRange === false) td.append(el("div", "out of range", "range-note"));
+  return td;
+}
+
 function fillSelect(sel) {
   sel.replaceChildren();
   for (const d of state.docs) {
-    const o = el("option", `${d.source_file} · ${d.collected_at || "no date"} · ${d.lab_name || "unknown lab"}`);
+    const o = el("option", `${d.source_file} · ${d.collected_at || "no date"}`);
     o.value = d.id;
+    o.title = d.lab_name || "Unknown lab";
     sel.append(o);
   }
 }
@@ -376,14 +389,11 @@ $("cmp-run").addEventListener("click", async () => {
     for (const r of res.rows) {
       const tr = el("tr", undefined, r.pending_review ? "pending" : "");
       tr.append(paramCell(r.parameter, r.in_dictionary ? r.raw_names.join(" / ") : "not in dictionary"));
-      tr.append(el("td", r.before !== null ? `${num(r.before, r.decimals)} ${r.unit_display || ""}` : "", "num"));
-      tr.append(el("td", r.after !== null ? `${num(r.after, r.decimals)} ${r.unit_display || ""}` : "", "num"));
-      tr.append(el("td", r.change !== null ? num(r.change, r.decimals) : "", "num"));
-      tr.append(el("td", r.change_pct !== null ? `${num(r.change_pct, 1)}%` : "", "num"));
-      tr.append(el("td", r.direction || ""));
-      tr.append(el("td", r.before_in_range === null ? "" : r.before_in_range ? "yes" : "no"));
-      tr.append(el("td", r.after_in_range === null ? "" : r.after_in_range ? "yes" : "no"));
-      tr.append(el("td", r.note || ""));
+      tr.append(sheetValue(r.before, r.before_in_range, r));
+      tr.append(sheetValue(r.after, r.after_in_range, r));
+      tr.append(el("td", r.change !== null ? signed(num(r.change, r.decimals)) : "", "num"));
+      tr.append(el("td", r.change_pct !== null ? `${signed(num(r.change_pct, 1))}%` : "", "num"));
+      tr.append(el("td", r.note || "", "note"));
       tbody.append(tr);
     }
     const notes = [...res.warnings];

@@ -152,5 +152,10 @@ td input {
 }
 td input:focus { outline: none; border-width: 2px; padding: 0 3px; }
 #compare { flex-direction: column; padding: var(--s3) var(--s4); overflow: auto; }
-.compare-controls { display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap; margin-bottom: var(--s2); }
+.compare-controls { display: flex; gap: var(--s3); align-items: center; flex-wrap: nowrap; margin-bottom: var(--s3); }
+.compare-controls label { white-space: nowrap; }
+.compare-controls select { max-width: 200px; font: inherit; }
+.compare-controls .spacer { flex: 1; }
+#cmp-table .range-note { font-size: 11px; color: var(--text-muted); }
+#cmp-table td.note { color: var(--text-muted); font-size: 12px; }
 tr.pending td { background: var(--pending-bg); }
