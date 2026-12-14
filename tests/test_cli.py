@@ -46,10 +46,13 @@ def test_missing_config_is_reported(tmp_path, capsys):
 def test_repo_config_loads_and_binds_to_localhost():
     cfg = load_config(ROOT / "config.yaml")
     assert cfg["server"]["host"] == "127.0.0.1"
-    passes = cfg["extraction"]["passes"]
-    assert len(passes) == 2
-    for p in passes:
-        assert p["model"] in cfg["pricing_usd_per_mtok"]
+    ext = cfg["extraction"]
+    assert ext["default"] in ext["configs"]
+    for config in ext["configs"].values():
+        passes = config["passes"]
+        assert len(passes) == 2
+        for p in passes:
+            assert p["model"] in cfg["pricing_usd_per_mtok"]
 
 
 def test_non_mapping_config_is_rejected(tmp_path):
