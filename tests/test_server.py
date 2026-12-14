@@ -137,3 +137,34 @@ def test_ui_shows_no_internal_names(setup):
     html = client.get("/").text
     for internal in ("auto_ok", "needs_review", "pdf_text", "pdf_scan", "image+ocr", "(s)", "—", "–"):
         assert internal not in html
+
+
+def test_sample_results_match_the_example_files():
+    from labsheet.models import Document
+    from labsheet.server import SAMPLES
+
+    examples = SAMPLES.parent
+    dirs = [p for p in SAMPLES.iterdir() if p.is_dir()]
+    assert len(dirs) == len(list(examples.glob("*.truth.json")))
+    for d in dirs:
+        doc = Document.model_validate_json((d / "document.json").read_text(encoding="utf-8"))
+        assert doc.id == d.name and (examples / doc.source_file).exists()
+        assert all((d / f"page-{n}.png").exists() for n in range(1, doc.pages + 1))
+        assert not list(d.glob("input.*"))  # only results and page images are stored
+
+
+def test_load_samples_without_model_calls(cfg, tmp_path):
+    def no_model():
+        raise AssertionError("samples must not call the model")
+
+    client = TestClient(create_app(cfg, extractor_factory=no_model))
+    token = client.get("/api/session").json()["csrf_token"]
+    assert client.get("/api/documents").json() == []
+    assert client.post("/api/samples").status_code == 403  # CSRF
+    loaded = client.post("/api/samples", headers={"X-CSRF-Token": token}).json()["loaded"]
+    assert len(loaded) == 6
+    assert len(client.get("/api/documents").json()) == 6
+    assert client.post("/api/samples", headers={"X-CSRF-Token": token}).json()["loaded"] == []
+    detail = client.get(f"/api/documents/{loaded[0]}").json()
+    assert client.get(f"/api/documents/{loaded[0]}/pages/1").status_code == 200
+    assert detail["display"]

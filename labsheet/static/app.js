@@ -78,7 +78,8 @@ async function loadList(selectId) {
     li.addEventListener("click", () => { clearMessages(); openDoc(d.id); });
     list.append(li);
   }
-  if (!state.docs.length) message("There are no documents yet. Upload a PDF or a photo to start.", "info");
+  $("empty").hidden = state.docs.length > 0;
+  if (!state.docs.length) { $("viewer").hidden = true; $("compare").hidden = true; }
   if (selectId) openDoc(selectId);
 }
 
@@ -337,16 +338,30 @@ $("compare-open").addEventListener("click", () => {
   clearMessages();
   $("viewer").hidden = true;
   $("compare").hidden = false;
+  $("empty").hidden = true;
   fillSelect($("cmp-a"));
   fillSelect($("cmp-b"));
   if (state.docs.length > 1) $("cmp-b").selectedIndex = 1;
 });
 $("message-close").addEventListener("click", clearMessages);
 
+$("load-samples").addEventListener("click", async () => {
+  try {
+    const res = await api("/api/samples", { method: "POST" });
+    await loadList();
+    if (state.docs.length) await openDoc(state.docs[0].id);
+    message(res.loaded.length ? `Loaded ${plural(res.loaded.length, "sample document", "sample documents")}.`
+      : "The sample documents are already loaded.");
+  } catch (e) {
+    message(`The sample documents could not be loaded. ${sentence(e.message)}`, "error");
+  }
+});
+
 $("compare-close").addEventListener("click", () => {
   clearMessages();
   $("compare").hidden = true;
   if (state.doc) $("viewer").hidden = false;
+  else $("empty").hidden = state.docs.length > 0;
 });
 
 $("cmp-run").addEventListener("click", async () => {

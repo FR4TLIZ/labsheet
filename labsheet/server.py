@@ -8,6 +8,7 @@ a POST carrying a per-process CSRF token; every decision goes to the append-only
 import hmac
 import re
 import secrets
+import shutil
 import tempfile
 import threading
 from pathlib import Path
@@ -25,6 +26,8 @@ from labsheet.pipeline import list_documents, load_document, save_document
 from labsheet.signals import STATUS_ORDER
 
 STATIC = Path(__file__).resolve().parent / "static"
+# Extraction results of the synthetic documents in data/examples, so the demo works without API calls.
+SAMPLES = Path(__file__).resolve().parent.parent / "data" / "examples" / "results"
 DOC_ID = re.compile(r"^[0-9a-f]{12}$")
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -194,6 +197,24 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
                             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                             headers={"Content-Disposition": f'attachment; filename="{name}.xlsx"'})
         raise HTTPException(404)
+
+    @app.post("/api/samples")
+    def load_samples():
+        """Copy the stored sample results into the work directory (no parsing, no model calls)."""
+        loaded = []
+        if SAMPLES.is_dir():
+            for src in sorted(SAMPLES.iterdir()):
+                if not (src.is_dir() and DOC_ID.fullmatch(src.name) and (src / "document.json").is_file()):
+                    continue
+                dest = work / src.name
+                if dest.exists():
+                    continue
+                dest.mkdir(parents=True)
+                for f in src.iterdir():
+                    if f.name == "document.json" or re.fullmatch(r"page-\d+\.png", f.name):
+                        shutil.copyfile(f, dest / f.name)
+                loaded.append(src.name)
+        return {"loaded": loaded}
 
     @app.post("/api/documents")
     async def upload(request: Request):

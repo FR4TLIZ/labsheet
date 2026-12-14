@@ -1,0 +1,256 @@
+{
+ "id": "5a6364c32e67",
+ "source_file": "doc003.pdf",
+ "kind": "pdf_text",
+ "lab_name": "Centrum Diagnostyki Bursztyn",
+ "collected_at": "2026-01-16",
+ "patient_ref": "bcb6e246f36cd593",
+ "pages": 1,
+ "measurements": [
+  {
+   "raw_name": "Hormon antymüllerowski",
+   "analyte": "amh",
+   "value": 33.21,
+   "value_raw": "33,21",
+   "qualifier": null,
+   "lab_flag": "H",
+   "unit_raw": "pmol/l",
+   "unit": "pmol/l",
+   "value_canonical": 33.21,
+   "ref_low": 7.1,
+   "ref_high": 25.0,
+   "ref_low_canonical": 7.1,
+   "ref_high_canonical": 25.0,
+   "ref_raw": "7,10–25,00",
+   "page": 1,
+   "bbox": [
+    0.621,
+    0.2554,
+    0.6639,
+    0.2673
+   ],
+   "flags": [],
+   "status": "auto_ok",
+   "alt_value_raw": "33,21",
+   "alt_unit_raw": "pmol/l"
+  },
+  {
+   "raw_name": "Hormon folikulotropowy",
+   "analyte": "fsh",
+   "value": 8.95,
+   "value_raw": "8,95",
+   "qualifier": null,
+   "lab_flag": null,
+   "unit_raw": "IU/l",
+   "unit": "mIU/ml",
+   "value_canonical": 8.95,
+   "ref_low": 3.5,
+   "ref_high": 12.5,
+   "ref_low_canonical": 3.5,
+   "ref_high_canonical": 12.5,
+   "ref_raw": "3,50–12,50",
+   "page": 1,
+   "bbox": [
+    0.621,
+    0.2953,
+    0.6544,
+    0.3072
+   ],
+   "flags": [],
+   "status": "auto_ok",
+   "alt_value_raw": "8,95",
+   "alt_unit_raw": "IU/l"
+  },
+  {
+   "raw_name": "LH",
+   "analyte": "lh",
+   "value": 5.05,
+   "value_raw": "5,05",
+   "qualifier": null,
+   "lab_flag": null,
+   "unit_raw": "IU/l",
+   "unit": "mIU/ml",
+   "value_canonical": 5.05,
+   "ref_low": 2.4,
+   "ref_high": 12.6,
+   "ref_low_canonical": 2.4,
+   "ref_high_canonical": 12.6,
+   "ref_raw": "2,40–12,60",
+   "page": 1,
+   "bbox": [
+    0.621,
+    0.3191,
+    0.6544,
+    0.331
+   ],
+   "flags": [],
+   "status": "auto_ok",
+   "alt_value_raw": "5,05",
+   "alt_unit_raw": "IU/l"
+  },
+  {
+   "raw_name": "Estradiol (E2)",
+   "analyte": "estradiol",
+   "value": 158.5,
+   "value_raw": "158,5",
+   "qualifier": null,
+   "lab_flag": null,
+   "unit_raw": "pmol/l",
+   "unit": "pmol/l",
+   "value_canonical": 158.5,
+   "ref_low": 46.0,
+   "ref_high": 609.0,
+   "ref_low_canonical": 46.0,
+   "ref_high_canonical": 609.0,
+   "ref_raw": "46,0–609,0",
+   "page": 1,
+   "bbox": [
+    0.621,
+    0.3428,
+    0.6639,
+    0.3547
+   ],
+   "flags": [],
+   "status": "auto_ok",
+   "alt_value_raw": "158,5",
+   "alt_unit_raw": "pmol/l"
+  },
+  {
+   "raw_name": "P4",
+   "analyte": "progesterone",
+   "value": 2.78,
+   "value_raw": "2,78",
+   "qualifier": null,
+   "lab_flag": null,
+   "unit_raw": "nmol/l",
+   "unit": "nmol/l",
+   "value_canonical": 2.78,
+   "ref_low": 0.6,
+   "ref_high": 4.8,
+   "ref_low_canonical": 0.6,
+   "ref_high_canonical": 4.8,
+   "ref_raw": "0,60–4,80",
+   "page": 1,
+   "bbox": [
+    0.621,
+    0.3666,
+    0.6544,
+    0.3785
+   ],
+   "flags": [],
+   "status": "auto_ok",
+   "alt_value_raw": "2,78",
+   "alt_unit_raw": "nmol/l"
+  },
+  {
+   "raw_name": "Prolaktyna",
+   "analyte": "prolactin",
+   "value": 335.0,
+   "value_raw": "335",
+   "qualifier": null,
+   "lab_flag": null,
+   "unit_raw": "mIU/l",
+   "unit": "mIU/l",
+   "value_canonical": 335.0,
+   "ref_low": 102.0,
+   "ref_high": 496.0,
+   "ref_low_canonical": 102.0,
+   "ref_high_canonical": 496.0,
+   "ref_raw": "102–496",
+   "page": 1,
+   "bbox": [
+    0.621,
+    0.3903,
+    0.6495,
+    0.4022
+   ],
+   "flags": [],
+   "status": "auto_ok",
+   "alt_value_raw": "335",
+   "alt_unit_raw": "mIU/l"
+  },
+  {
+   "raw_name": "TSH",
+   "analyte": "tsh",
+   "value": 1.64,
+   "value_raw": "1,64",
+   "qualifier": null,
+   "lab_flag": null,
+   "unit_raw": "mIU/l",
+   "unit": "µIU/ml",
+   "value_canonical": 1.64,
+   "ref_low": 0.27,
+   "ref_high": 4.2,
+   "ref_low_canonical": 0.27,
+   "ref_high_canonical": 4.2,
+   "ref_raw": "0,27–4,20",
+   "page": 1,
+   "bbox": [
+    0.621,
+    0.4141,
+    0.6544,
+    0.426
+   ],
+   "flags": [
+    {
+     "code": "DISAGREE",
+     "message": "Document lists conflicting values for TSH: 1,64 vs 2,12"
+    }
+   ],
+   "status": "needs_review",
+   "alt_value_raw": "1,64",
+   "alt_unit_raw": "mIU/l"
+  },
+  {
+   "raw_name": "TSH",
+   "analyte": "tsh",
+   "value": 2.12,
+   "value_raw": "2,12",
+   "qualifier": null,
+   "lab_flag": null,
+   "unit_raw": "mIU/l",
+   "unit": "µIU/ml",
+   "value_canonical": 2.12,
+   "ref_low": 0.27,
+   "ref_high": 4.2,
+   "ref_low_canonical": 0.27,
+   "ref_high_canonical": 4.2,
+   "ref_raw": "0,27–4,20",
+   "page": 1,
+   "bbox": [
+    0.621,
+    0.4616,
+    0.6544,
+    0.4735
+   ],
+   "flags": [
+    {
+     "code": "DISAGREE",
+     "message": "Document lists conflicting values for TSH: 1,64 vs 2,12"
+    }
+   ],
+   "status": "needs_review",
+   "alt_value_raw": "2,12",
+   "alt_unit_raw": "mIU/l"
+  }
+ ],
+ "doc_flags": [],
+ "input_sent_to_model": "text",
+ "usage": [
+  {
+   "model": "claude-opus-5-5",
+   "input_tokens": 1822,
+   "output_tokens": 621,
+   "cost_pln": 0.0719342,
+   "cached": false
+  },
+  {
+   "model": "claude-sonnet-5-5",
+   "input_tokens": 1874,
+   "output_tokens": 621,
+   "cost_pln": 0.036346699999999996,
+   "cached": false
+  }
+ ],
+ "processing_s": 9.32
+}

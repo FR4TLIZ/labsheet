@@ -23,6 +23,19 @@
   <nav id="sidebar">
     <ul id="doc-list"></ul>
   </nav>
+  <section id="empty" hidden>
+    <div class="empty-card">
+      <h2>No documents yet</h2>
+      <p>Upload a lab report as a PDF, a scan or a phone photo. labsheet reads the values, checks each one,
+        and shows you only what needs a look.</p>
+      <p>To try it without an API key, load the synthetic sample documents. They come with stored extraction
+        results, so nothing is sent to the model.</p>
+      <div class="empty-actions">
+        <label class="button primary" for="upload">Upload PDF or photo</label>
+        <button id="load-samples" type="button">Load sample documents</button>
+      </div>
+    </div>
+  </section>
   <section id="viewer" hidden>
     <div id="page-wrap">
       <div id="page-nav"></div>

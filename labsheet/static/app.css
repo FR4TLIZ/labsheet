@@ -43,6 +43,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
   margin: 0; display: flex; flex-direction: column; overflow: hidden;
@@ -81,6 +82,16 @@ main { flex: 1; min-height: 0; display: flex; }
 #messages.success { background: var(--success-bg); border-color: var(--success-line); color: var(--ok-text); }
 #messages.error { background: var(--critical-bg); border-color: var(--error-line); color: var(--error-text); }
 #message-text { flex: 1; }
+#empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: var(--s5); }
+#empty[hidden] { display: none; }
+.empty-card {
+  max-width: 480px; padding: var(--s5); background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius); color: var(--text-soft);
+}
+.empty-card h2 { margin: 0 0 var(--s2); font-size: 18px; color: var(--text); }
+.empty-card p { margin: 0 0 var(--s3); }
+.empty-actions { display: flex; gap: var(--s3); margin-top: var(--s4); }
+.button.primary { background: var(--header-bg); border-color: var(--header-bg); color: var(--header-text); }
 #viewer, #compare { flex: 1; display: flex; min-width: 0; min-height: 0; }
 #viewer[hidden], #compare[hidden] { display: none; }
 #page-wrap { width: 38%; flex: none; overflow: auto; background: var(--surface-page); padding: var(--s2); }
