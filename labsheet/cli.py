@@ -1,6 +1,7 @@
 """Command-line interface: `labsheet serve | extract | generate | eval`."""
 
 import argparse
+import logging
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -19,7 +20,27 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
 
 def cmd_extract(args: argparse.Namespace) -> int:
-    return _not_implemented("extract", "M2")
+    from labsheet.ingest import RejectedFile
+    from labsheet.llm import Budget, BudgetExceeded, ClaudeExtractor, FatalAPIError, passes_from_config
+    from labsheet.pipeline import process_file, work_dir
+
+    cfg = args.cfg
+    try:
+        passes = passes_from_config(cfg, args.models)
+    except KeyError as exc:
+        print(f"labsheet: {exc.args[0]}", file=sys.stderr)
+        return 2
+    extractor = ClaudeExtractor(cfg, Budget.from_config(cfg), cache_dir=work_dir(cfg) / "cache")
+    try:
+        doc = process_file(args.file, cfg, extractor, passes)
+    except RejectedFile as exc:
+        print(f"labsheet: file rejected: {exc}", file=sys.stderr)
+        return 3
+    except (BudgetExceeded, FatalAPIError) as exc:
+        print(f"labsheet: {exc}", file=sys.stderr)
+        return 4
+    print(doc.model_dump_json(indent=2))
+    return 0
 
 
 def cmd_generate(args: argparse.Namespace) -> int:
@@ -65,6 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     extract = sub.add_parser("extract", help="extract measurements from one file and print Document JSON")
     extract.add_argument("file", type=Path, help="PDF, PNG or JPEG file with lab results")
+    extract.add_argument("--models", help="extraction config name from config.yaml (default: extraction.default)")
     extract.set_defaults(func=cmd_extract)
 
     generate = sub.add_parser("generate", help="generate synthetic lab documents with ground truth")
@@ -84,6 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
