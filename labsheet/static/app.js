@@ -216,7 +216,7 @@ function renderTable() {
     const m = state.doc.measurements[idx];
     const tr = el("tr", undefined, m.status);
     tr.dataset.pos = pos;
-    const status = el("td", undefined, "status");
+    const status = el("td", undefined, "status c-status");
     const label = el("span", STATUS_LABEL[m.status], `pill ${m.status}`);
     const why = reasonsFor(idx);
     if (why.length) label.title = plain(why[0]);  // short reason; the full list is shown under the selected row
@@ -224,10 +224,10 @@ function renderTable() {
     tr.append(status);
     const disp = state.doc.display[idx];
     tr.append(paramCell(disp.name, disp.in_dictionary ? disp.raw_name : "not in dictionary"));
-    tr.append(cell(m.value_raw, "num"));
-    tr.append(cell(disp.unit || ""));
-    tr.append(cell(m.value_canonical !== null ? `${num(m.value_canonical, disp.decimals)} ${disp.canonical_unit || ""}` : "", "num"));
-    tr.append(cell(disp.reference));
+    tr.append(cell(m.value_raw, "num c-printed"));
+    tr.append(cell(disp.unit || "", "c-unit"));
+    tr.append(cell(m.value_canonical !== null ? `${num(m.value_canonical, disp.decimals)} ${disp.canonical_unit || ""}` : "", "num c-canonical"));
+    tr.append(cell(disp.reference, "c-ref"));
     tr.addEventListener("click", () => select(pos));
     tbody.append(tr);
   });
@@ -247,7 +247,7 @@ function cell(text, cls) {
 
 // Parameter: canonical English name, with the name from the document (or a note) below in small grey text.
 function paramCell(name, sub) {
-  const td = el("td", undefined, "param");
+  const td = el("td", undefined, "param c-param");
   const main = el("div", name, "param-name");
   main.title = plain(name);
   td.append(main);

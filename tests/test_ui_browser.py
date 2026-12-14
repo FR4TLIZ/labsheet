@@ -194,3 +194,49 @@ def test_preview_toolbar_is_one_line(browser, live, width):
     assert labels[-5:] == ["−", "100%", "+", "Fit", "Zoom to value"]
     assert max(i["mid"] for i in items) - min(i["mid"] for i in items) < 2
     assert max(i["h"] for i in items) < 26  # nothing wraps to a second line
+
+
+# ---------------------------------------------------------------------------- review table columns
+
+ALWAYS = ["Status", "Parameter", "As printed", "Canonical"]
+
+
+def visible_columns(page) -> dict[str, float]:
+    return page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#values thead th')]
+        .filter(th => th.offsetParent !== null && th.getBoundingClientRect().width > 0)
+        .map(th => [th.textContent.trim(), th.getBoundingClientRect().width]))""")
+
+
+@pytest.mark.parametrize("panel", [600, 800, 1000])
+def test_parameter_column_is_always_visible(browser, live, panel):
+    width = round(SIDEBAR + panel / (1 - PAGE_SHARE))
+    page = open_doc(browser, live, "text", width=width)
+    assert page.evaluate("() => document.getElementById('panel').clientWidth") == pytest.approx(panel, abs=3)
+    cols = visible_columns(page)
+    for name in ALWAYS:
+        assert name in cols, (panel, cols)
+    assert cols["Parameter"] >= 140, cols
+    if "Unit" not in cols:  # Reference goes first, then Unit
+        assert "Reference" not in cols
+    if panel >= 800:
+        assert set(cols) == {*ALWAYS, "Unit", "Reference"}
+    overflow = page.evaluate("() => { const p = document.getElementById('panel'); return p.scrollWidth - p.clientWidth; }")
+    assert overflow <= 0
+    names = page.locator("#values tbody tr:not(.reason) td.c-param .param-name").all_inner_texts()
+    assert names and all(n.strip() for n in names)
+
+
+def test_narrow_panel_drops_reference_then_unit(browser, live):
+    seen = []
+    for panel in (900, 600, 480):
+        page = open_doc(browser, live, "text", width=round(SIDEBAR + panel / (1 - PAGE_SHARE)))
+        seen.append(set(visible_columns(page)))
+    assert seen[0] == {*ALWAYS, "Unit", "Reference"}
+    assert seen[1] == {*ALWAYS, "Unit"}
+    assert seen[2] == set(ALWAYS)
+
+
+def test_all_columns_fit_at_1280(browser, live):
+    page = open_doc(browser, live, "text", width=1280)
+    cols = visible_columns(page)
+    assert set(cols) == {*ALWAYS, "Unit", "Reference"} and cols["Parameter"] >= 140
