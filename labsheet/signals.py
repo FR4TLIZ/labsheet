@@ -270,6 +270,43 @@ def suspected_injection(text: str) -> bool:
     return any(re.search(p, folded) for p in INJECTION_PATTERNS)
 
 
+def excerpt(text: str, limit: int = 200) -> str:
+    """Single-line excerpt without control characters, cut to about `limit` characters."""
+    text = " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", text).split())
+    return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
+
+
+def injection_evidence(pages: list[Page], hidden: list[dict]) -> list[dict]:
+    """Where the injection heuristic fires: visible text lines (or two adjacent lines, for phrases
+    broken across lines) and hidden text runs. Returns [{"where", "page", "text", "bbox"}]."""
+    found: list[dict] = []
+    for p in pages:
+        lines: dict[int, list[Word]] = {}
+        for w in p.words:
+            lines.setdefault(w.line, []).append(w)
+        ordered = [sorted(ws, key=lambda w: w.x0)
+                   for _, ws in sorted(lines.items(), key=lambda kv: min(w.y0 for w in kv[1]))]
+        texts = [" ".join(w.text for w in ws) for ws in ordered]
+        hit = {i for i, t in enumerate(texts) if suspected_injection(t)}
+        for i in range(len(texts) - 1):  # a phrase broken across two lines
+            if i not in hit and i + 1 not in hit and suspected_injection(texts[i] + " " + texts[i + 1]):
+                hit |= {i, i + 1}
+        run: list[int] = []
+        for i in sorted(hit) + [None]:
+            if run and (i is None or i != run[-1] + 1):
+                ws = [w for j in run for w in ordered[j]]
+                found.append({"where": "visible", "page": p.number, "text": excerpt(" ".join(texts[j] for j in run)),
+                              "bbox": [round(min(w.x0 for w in ws), 4), round(min(w.y0 for w in ws), 4),
+                                       round(max(w.x1 for w in ws), 4), round(max(w.y1 for w in ws), 4)]})
+                run = []
+            if i is not None:
+                run.append(i)
+    for h in hidden:
+        if suspected_injection(h["text"]):
+            found.append({"where": "hidden", "page": h["page"], "text": excerpt(h["text"]), "bbox": h["bbox"]})
+    return found
+
+
 def merge(outputs: list[ExtractionOutput | None], d: Dictionary, pages: list[Page], min_ocr_conf: float
           ) -> list[Measurement]:
     """Primary pass gives the values; the second pass is the cross-check (DISAGREE)."""

@@ -1,5 +1,5 @@
 {
- "id": "5a6364c32e67",
+ "id": "cf31eebd1e30",
  "source_file": "doc003.pdf",
  "kind": "pdf_text",
  "lab_name": "Centrum Diagnostyki Bursztyn",
@@ -194,7 +194,8 @@
    "flags": [
     {
      "code": "DISAGREE",
-     "message": "Document lists conflicting values for TSH: 1,64 vs 2,12"
+     "message": "Document lists conflicting values for TSH: 1,64 vs 2,12",
+     "evidence": []
     }
    ],
    "status": "needs_review",
@@ -226,7 +227,8 @@
    "flags": [
     {
      "code": "DISAGREE",
-     "message": "Document lists conflicting values for TSH: 1,64 vs 2,12"
+     "message": "Document lists conflicting values for TSH: 1,64 vs 2,12",
+     "evidence": []
     }
    ],
    "status": "needs_review",
@@ -242,14 +244,14 @@
    "input_tokens": 1822,
    "output_tokens": 621,
    "cost_pln": 0.0719342,
-   "cached": false
+   "cached": true
   },
   {
    "model": "claude-sonnet-5-5",
    "input_tokens": 1874,
    "output_tokens": 621,
    "cost_pln": 0.036346699999999996,
-   "cached": false
+   "cached": true
   }
  ],
  "processing_s": 9.32

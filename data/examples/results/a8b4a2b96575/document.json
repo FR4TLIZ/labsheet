@@ -1,5 +1,5 @@
 {
- "id": "49d0216038c6",
+ "id": "a8b4a2b96575",
  "source_file": "doc004.pdf",
  "kind": "pdf_text",
  "lab_name": "Pracownia Analityczna Wrzos",
@@ -205,15 +205,15 @@
    "input_tokens": 1799,
    "output_tokens": 575,
    "cost_pln": 0.0682404,
-   "cached": false
+   "cached": true
   },
   {
    "model": "claude-sonnet-5-5",
    "input_tokens": 1851,
    "output_tokens": 575,
    "cost_pln": 0.0344998,
-   "cached": false
+   "cached": true
   }
  ],
- "processing_s": 8.06
+ "processing_s": 8.07
 }

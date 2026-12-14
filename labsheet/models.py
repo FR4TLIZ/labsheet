@@ -21,9 +21,19 @@ class FlagCode(StrEnum):
     EXTRACTION_FAILED = "EXTRACTION_FAILED"
 
 
+class Evidence(BaseModel):
+    """Where a document-level flag comes from (shown in the document warning)."""
+
+    page: int | None = None
+    text: str = ""  # excerpt of the hidden text or of the line with the suspicious phrase
+    kind: Literal["white", "tiny", "off_page", "visible", "hidden"] | None = None
+    bbox: list[float] | None = None  # fractions of the page; None if outside the page
+
+
 class Flag(BaseModel):
     code: FlagCode
     message: str  # short English explanation shown next to the value
+    evidence: list[Evidence] = Field(default_factory=list)
 
 
 Status = Literal["auto_ok", "needs_review", "critical", "confirmed", "corrected"]

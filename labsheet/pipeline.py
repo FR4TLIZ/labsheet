@@ -19,8 +19,8 @@ from labsheet.analytes import Dictionary, load_dictionary
 from labsheet.ingest import Parsed, RejectedFile, accept_file, parse_isolated
 from labsheet.llm import Extractor, ModelInput, PassConfig, PassResult
 from labsheet.mask import mask_image, mask_page_words, masked_text, patient_ref, scrub_text
-from labsheet.models import Document, Flag, FlagCode
-from labsheet.signals import assign_statuses, merge, suspected_injection
+from labsheet.models import Document, Evidence, Flag, FlagCode
+from labsheet.signals import assign_statuses, excerpt, injection_evidence, merge
 
 log = logging.getLogger("labsheet.pipeline")
 API_IMAGE_MAX = 1568  # long edge of page images sent to the model
@@ -72,14 +72,18 @@ def process_file(src: Path, cfg: dict, extractor: Extractor, passes: list[PassCo
     doc = Document(id=doc_id, source_file=display_name or src.name, kind=parsed.kind, pages=len(parsed.pages),
                    input_sent_to_model=inp.kind,
                    patient_ref=patient_ref(pesels[0] if pesels else None, wd / ".patient_salt"))
-    all_text = " ".join(w.text for p in parsed.pages for w in p.words) + " " + " ".join(parsed.hidden_text)
     if parsed.hidden_text:
-        doc.doc_flags.append(Flag(code=FlagCode.HIDDEN_TEXT,
-                                  message="Document contains invisible text (white, microscopic or off-page); "
-                                          "it was not sent to the model"))
-    if suspected_injection(all_text):
-        doc.doc_flags.append(Flag(code=FlagCode.SUSPECTED_INJECTION,
-                                  message="Document contains text that looks like instructions to an AI system"))
+        doc.doc_flags.append(Flag(
+            code=FlagCode.HIDDEN_TEXT,
+            message="Document contains invisible text (white, microscopic or off-page); it was not sent to the model",
+            evidence=[Evidence(page=h["page"], kind=h["kind"], text=excerpt(h["text"]), bbox=h["bbox"])
+                      for h in parsed.hidden_text]))
+    found = injection_evidence(parsed.pages, parsed.hidden_text)
+    if found:
+        doc.doc_flags.append(Flag(
+            code=FlagCode.SUSPECTED_INJECTION,
+            message="Document contains text that looks like instructions to an AI system",
+            evidence=[Evidence(page=f["page"], kind=f["where"], text=f["text"], bbox=f["bbox"]) for f in found]))
 
     t_calls = time.monotonic()
     results: list[PassResult] = [extractor.extract(inp, p) for p in passes]

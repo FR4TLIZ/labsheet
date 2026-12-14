@@ -99,3 +99,36 @@ def measurement_display(m: Measurement, d: Dictionary, doc_flags: list[Flag] | N
         "canonical_unit": pretty_unit(m.unit),
         "reference": reference(m, d, dec),
     }
+
+
+HIDDEN_KIND = {"white": "white text", "tiny": "microscopic font", "off_page": "outside the page"}
+
+
+def document_warning(doc) -> dict | None:
+    """The warning shown above a flagged document: what was found and where, what was sent to the
+    model, and what it means. None for a document without document-level flags."""
+    if not doc.doc_flags:
+        return None
+    items, boxes = [], []
+    for f in doc.doc_flags:
+        if f.code == FlagCode.HIDDEN_TEXT:
+            details = [f"Page {e.page}, {HIDDEN_KIND.get(e.kind, 'invisible text')}: “{e.text}”" for e in f.evidence]
+            boxes += [{"page": e.page, "bbox": e.bbox} for e in f.evidence if e.bbox]
+            items.append({"code": f.code.value, "title": "Hidden text found.", "details": details or [_sentence(f.message)]})
+        elif f.code == FlagCode.SUSPECTED_INJECTION:
+            details = [f"In {'hidden' if e.kind == 'hidden' else 'visible'} text on page {e.page}: “{e.text}”"
+                       for e in f.evidence]
+            items.append({"code": f.code.value, "title": "Text that looks like instructions to an AI system.",
+                          "details": details or [_sentence(f.message)]})
+        else:
+            items.append({"code": f.code.value, "title": "An extraction pass failed.", "details": [_sentence(f.message)]})
+    has_hidden = any(f.code == FlagCode.HIDDEN_TEXT for f in doc.doc_flags)
+    if doc.input_sent_to_model == "text":
+        sent = ("Hidden text was removed before sending; the visible text was sent masked." if has_hidden
+                else "The visible text was sent masked.")
+    elif doc.input_sent_to_model == "image+ocr":
+        sent = "The masked page image and its OCR text were sent."
+    else:
+        sent = "Nothing was sent to the model."
+    return {"items": items, "sent": sent, "boxes": boxes,
+            "consequence": "Because of this, every value in this document needs review."}

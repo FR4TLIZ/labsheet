@@ -54,7 +54,8 @@ class Page:
 class Parsed:
     kind: str  # pdf_text | pdf_scan | photo
     pages: list[Page]
-    hidden_text: list[str] = field(default_factory=list)  # text removed as invisible (white, tiny, off-page)
+    # Text removed as invisible: {"page", "kind" (white | tiny | off_page), "text", "bbox" (fractions or None)}
+    hidden_text: list[dict] = field(default_factory=list)
 
 
 def sniff(data: bytes) -> str | None:
@@ -169,6 +170,15 @@ def assign_lines(words: list[Word]) -> None:
 
 
 def _is_hidden_char(ch: dict, page_w: float, page_h: float) -> bool:
+    return _hidden_kind(ch, page_w, page_h) is not None
+
+
+def _hidden_kind(ch: dict, page_w: float, page_h: float) -> str | None:
+    """Why a character is invisible to a human reader: off_page, tiny or white (None if visible)."""
+    if ch["x1"] < 0 or ch["x0"] > page_w or ch["bottom"] < 0 or ch["top"] > page_h:
+        return "off_page"
+    if float(ch.get("size", 10)) < 3.0:
+        return "tiny"
     color = ch.get("non_stroking_color")
     white = False
     if isinstance(color, (tuple, list)) and color:
@@ -179,9 +189,36 @@ def _is_hidden_char(ch: dict, page_w: float, page_h: float) -> bool:
             white = min(vals) >= 0.95
         elif len(vals) == 4:  # CMYK
             white = max(vals) <= 0.05
-    tiny = float(ch.get("size", 10)) < 3.0
-    off = ch["x1"] < 0 or ch["x0"] > page_w or ch["bottom"] < 0 or ch["top"] > page_h
-    return white or tiny or off
+    return "white" if white else None
+
+
+def _hidden_runs(chars: list[dict], page_no: int, page_w: float, page_h: float) -> list[dict]:
+    """Group invisible characters of a page by kind, with the text and the box they cover."""
+    runs: dict[str, list[dict]] = {}
+    for c in chars:
+        kind = _hidden_kind(c, page_w, page_h)
+        if kind:
+            runs.setdefault(kind, []).append(c)
+    out = []
+    for kind, cs in runs.items():
+        parts: list[str] = []
+        prev = None
+        for c in cs:
+            gap = prev is not None and (abs(c["top"] - prev["top"]) > 1 or c["x0"] - prev["x1"] > 0.3 * c.get("size", 1))
+            if gap:
+                parts.append(" ")  # wrapped line or word gap without a space character
+            parts.append(c["text"])
+            prev = c
+        text = " ".join("".join(parts).split())
+        if not text:
+            continue
+        bbox = None
+        if kind != "off_page":
+            clip = lambda v: round(min(max(v, 0.0), 1.0), 4)  # noqa: E731
+            bbox = [clip(min(c["x0"] for c in cs) / page_w), clip(min(c["top"] for c in cs) / page_h),
+                    clip(max(c["x1"] for c in cs) / page_w), clip(max(c["bottom"] for c in cs) / page_h)]
+        out.append({"page": page_no, "kind": kind, "text": text, "bbox": bbox})
+    return out
 
 
 def _pdf_text_pages(path: Path, out_dir: Path, lim: dict) -> Parsed | None:
@@ -189,7 +226,7 @@ def _pdf_text_pages(path: Path, out_dir: Path, lim: dict) -> Parsed | None:
     import pypdfium2 as pdfium
 
     pages: list[Page] = []
-    hidden: list[str] = []
+    hidden: list[dict] = []
     with pdfplumber.open(path) as pdf:
         if len(pdf.pages) > lim["max_pages"]:
             raise RejectedFileInWorker(f"PDF has {len(pdf.pages)} pages; the limit is {lim['max_pages']}.")
@@ -199,9 +236,7 @@ def _pdf_text_pages(path: Path, out_dir: Path, lim: dict) -> Parsed | None:
         pdoc = pdfium.PdfDocument(str(path))
         for i, page in enumerate(pdf.pages):
             w, h = float(page.width), float(page.height)
-            hidden_chars = [c for c in page.chars if _is_hidden_char(c, w, h)]
-            if hidden_chars:
-                hidden.append("".join(c["text"] for c in hidden_chars))
+            hidden += _hidden_runs(page.chars, i + 1, w, h)
             visible = page.filter(lambda o: o.get("object_type") != "char" or not _is_hidden_char(o, w, h))
             words = [
                 Word(text=wd["text"], x0=wd["x0"] / w, y0=wd["top"] / h, x1=wd["x1"] / w, y1=wd["bottom"] / h)

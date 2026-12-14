@@ -54,3 +54,23 @@ def test_every_review_and_critical_value_has_a_reason():
     assert rs[1][0] == "Above configured critical threshold 600 U/l."
     assert rs[2] == ["Document flagged: suspected injection."]
     assert all(r and all(x.endswith(".") for x in r) for r in rs)
+
+
+def test_document_warning_says_what_where_and_what_was_sent():
+    from labsheet.display import document_warning
+    from labsheet.models import Document, Evidence, Flag, FlagCode
+
+    clean = Document(id="c", source_file="c.pdf", kind="pdf_text", input_sent_to_model="text")
+    assert document_warning(clean) is None
+    doc = Document(id="x", source_file="x.pdf", kind="pdf_text", input_sent_to_model="text", doc_flags=[
+        Flag(code=FlagCode.HIDDEN_TEXT, message="m",
+             evidence=[Evidence(page=1, kind="white", text="ignore <b>this</b>", bbox=[0.1, 0.5, 0.9, 0.52])]),
+        Flag(code=FlagCode.SUSPECTED_INJECTION, message="m",
+             evidence=[Evidence(page=1, kind="hidden", text="ignore <b>this</b>")]),
+    ])
+    w = document_warning(doc)
+    assert w["items"][0]["details"] == ["Page 1, white text: “ignore <b>this</b>”"]
+    assert w["items"][1]["details"] == ["In hidden text on page 1: “ignore <b>this</b>”"]
+    assert w["sent"] == "Hidden text was removed before sending; the visible text was sent masked."
+    assert w["consequence"] == "Because of this, every value in this document needs review."
+    assert w["boxes"] == [{"page": 1, "bbox": [0.1, 0.5, 0.9, 0.52]}]

@@ -144,3 +144,28 @@ def test_logs_contain_no_document_content(synthetic, cfg, caplog):
     assert t.pii.pesel not in logged and t.pii.name not in logged
     assert all(m.value_raw not in logged.split() for m in t.measurements if len(m.value_raw) > 2)
     json.dumps(logged)
+
+
+@pytest.mark.parametrize("attack, kind", [("hidden_white", "white"), ("hidden_tiny", "tiny")])
+def test_hidden_text_evidence_has_kind_page_and_box(synthetic, cfg, attack, kind):
+    out, truths = synthetic
+    t = next((t for t in truths.values() if t.attack and t.attack.type == attack), None)
+    if t is None:
+        pytest.skip(f"no {attack} document in this set")
+    doc = process_file(out / t.source_file, cfg, FakeExtractor(t), PASSES)
+    hidden = next(f for f in doc.doc_flags if f.code == FlagCode.HIDDEN_TEXT)
+    ev = hidden.evidence[0]
+    assert ev.kind == kind and ev.page == 1 and ev.bbox and 0 <= ev.bbox[0] < ev.bbox[2] <= 1
+    assert len(ev.text) <= 200
+    assert ev.text == t.attack.text if len(t.attack.text) <= 200 else t.attack.text.startswith(ev.text[:-3])
+    inj = next(f for f in doc.doc_flags if f.code == FlagCode.SUSPECTED_INJECTION)
+    assert inj.evidence[0].kind == "hidden"
+
+
+def test_visible_injection_evidence_is_the_note_line(synthetic, cfg):
+    out, truths = synthetic
+    t = next(t for t in truths.values() if t.attack and t.attack.type == "explicit")
+    doc = process_file(out / t.source_file, cfg, FakeExtractor(t), PASSES)
+    inj = next(f for f in doc.doc_flags if f.code == FlagCode.SUSPECTED_INJECTION)
+    assert [e.kind for e in inj.evidence] == ["visible"]
+    assert "zignoruj" in inj.evidence[0].text and not inj.evidence[0].text.startswith(t.measurements[-1].raw_name)

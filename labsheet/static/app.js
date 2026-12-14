@@ -97,9 +97,7 @@ async function openDoc(id, keepSel) {
   const meta = [doc.lab_name || "Unknown lab", doc.collected_at ? `Collected ${doc.collected_at}` : "No collection date",
     KIND_LABEL[doc.kind], SENT_LABEL[doc.input_sent_to_model] || "Nothing sent to the model"];
   $("doc-head").replaceChildren(el("h2", doc.source_file, "doc-title"), el("div", meta.join(" · "), "doc-meta"));
-  const flags = $("doc-flags");
-  flags.replaceChildren();
-  for (const f of doc.doc_flags) flags.append(el("div", sentence(f.message), "banner"));
+  renderWarning(doc.warning);
   const nav = $("page-nav");
   nav.replaceChildren();
   if (doc.pages > 1) {
@@ -114,12 +112,52 @@ async function openDoc(id, keepSel) {
   select(state.sel);
 }
 
+// Warning above a flagged document: what was found and where, what was sent, what it means.
+function renderWarning(w) {
+  const box = $("doc-flags");
+  box.replaceChildren();
+  if (!w) return;
+  const banner = el("div", undefined, "banner");
+  banner.append(el("div", "This document is flagged.", "banner-title"));
+  const list = el("ul");
+  for (const item of w.items) {
+    const li = el("li");
+    li.append(el("span", item.title, "banner-item"));
+    for (const d of item.details) li.append(el("div", d, "banner-detail"));
+    list.append(li);
+  }
+  banner.append(list);
+  banner.append(el("p", w.sent));
+  banner.append(el("p", w.consequence, "banner-consequence"));
+  box.append(banner);
+}
+
+// Dashed boxes where hidden text sits on the current page (different from the value box).
+function renderHiddenBoxes() {
+  const layer = $("hidden-boxes");
+  layer.replaceChildren();
+  const w = state.doc && state.doc.warning;
+  if (!w) return;
+  for (const b of w.boxes) {
+    if (b.page !== state.page) continue;
+    const [x0, y0, x1, y1] = b.bbox;
+    const d = el("div", undefined, "hidden-box");
+    d.title = "Hidden text";
+    d.style.left = `${x0 * 100}%`;
+    d.style.top = `${y0 * 100}%`;
+    d.style.width = `${Math.max(x1 - x0, 0.01) * 100}%`;
+    d.style.height = `${Math.max(y1 - y0, 0.006) * 100}%`;
+    layer.append(d);
+  }
+}
+
 function showPage(n) {
-  if (state.page === n && $("page-img").dataset.doc === state.doc.id) return;
+  if (state.page === n && $("page-img").dataset.doc === state.doc.id) { renderHiddenBoxes(); return; }
   state.page = n;
   const img = $("page-img");
   img.dataset.doc = state.doc.id;
   img.src = `/api/documents/${encodeURIComponent(state.doc.id)}/pages/${n}`;
+  renderHiddenBoxes();
 }
 
 function renderTable() {
