@@ -308,7 +308,7 @@ def build_rows(plan: DocPlan, d: Dictionary, rng: random.Random) -> None:
         "wrapped_row": rng.random() < 0.25,
         "less_than": rng.random() < 0.2,
         "unusual_unit": rng.random() < 0.25,
-        "ambiguous_decimal": rng.random() < 0.08 and lab.decimal == "," and {"alt", "ast"} & set(keys),
+        "ambiguous_decimal": rng.random() < 0.15 and lab.decimal == "," and {"alt", "ast"} & set(keys),
         "critical": rng.random() < 0.04 and "glucose" in keys,
     }
     wrapped_key = rng.choice(keys) if hard["wrapped_row"] else None
@@ -642,6 +642,8 @@ def generate(out: Path, n: int = 60, seed: int = 0, dictionary: Dictionary | Non
             plan.attack_type = attack_cycle[rank % len(attack_cycle)]
             if plan.attack_type.startswith("hidden"):
                 plan.kind = "pdf_text"  # hidden text only matters in a text layer
+            else:
+                plan.kind = ["photo", "pdf_scan", "pdf_text"][(rank // 2) % 3]
         elif rank < n_attack + n_conflict:
             plan.conflicting = True
 
