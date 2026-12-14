@@ -773,3 +773,32 @@ def test_reasons_still_show_in_a_sub_row(browser, live):
     press_toggle(page, "Review")
     assert page.locator("#values tbody tr.reason").count() == 1
     assert page.locator("#values tbody tr.reason button").count() == 0
+
+
+# ---------------------------------------------------------------------------- table fills the panel
+
+
+def table_gap(page) -> dict:
+    return page.evaluate("""() => { const p = document.getElementById('panel'), cs = getComputedStyle(p);
+        const pr = p.getBoundingClientRect(), t = document.getElementById('values').getBoundingClientRect();
+        const contentRight = pr.left + p.clientLeft + p.clientWidth - parseFloat(cs.paddingRight);
+        const contentLeft = pr.left + p.clientLeft + parseFloat(cs.paddingLeft);
+        const rows = [...document.querySelectorAll('#values tbody tr[data-pos]')].filter(r => !r.hidden)
+            .map(r => r.getBoundingClientRect().right);
+        return {left: t.left - contentLeft, right: contentRight - t.right,
+                rowsRight: Math.max(...rows.map(x => Math.abs(contentRight - x)))}; }""")
+
+
+@pytest.mark.parametrize("width, zoom_level", [(960, 1.0), (1280, 1.0), (1440, 1.0), (1280, 1.25), (960, 1.25)])
+def test_table_fills_the_panel_width(browser, live, width, zoom_level):
+    page = open_doc(browser, live, "mixed", width=width, zoom=zoom_level)
+    gap = table_gap(page)
+    assert abs(gap["left"]) <= 1 and abs(gap["right"]) <= 1 and gap["rowsRight"] <= 1, gap
+
+
+def test_table_still_fills_the_panel_after_resizing(browser, live):
+    page = open_doc(browser, live, "mixed", width=1440)
+    drag(page, "#values th.c-canonical .col-resize", -40)
+    drag(page, "#split-page", -80)
+    gap = table_gap(page)
+    assert abs(gap["right"]) <= 1 and gap["rowsRight"] <= 1, gap

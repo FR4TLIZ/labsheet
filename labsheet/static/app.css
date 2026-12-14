@@ -184,7 +184,7 @@ td.status .pill { margin-right: 0; }
 /* Review table: fixed layout, column widths on the header cells. Parameter is never dropped: when
    the panel gets narrow, Reference goes first, then Unit (the unit stays next to the Canonical
    value). The minimum width keeps room for the parameter name even in a very narrow panel. */
-#values { table-layout: fixed; min-width: 440px; }
+#values { table-layout: fixed; width: 100%; }
 #values th.c-status { width: 80px; }
 #values th.c-printed { width: 88px; }
 #values th.c-unit { width: 84px; }
