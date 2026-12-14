@@ -505,3 +505,66 @@ def test_flagged_document_bulk_button_follows_the_filter(browser, live):
     page.click("#message-action")
     page.wait_for_timeout(300)
     assert api_statuses(page, doc.id).count("confirmed") == 0
+
+
+# ---------------------------------------------------------------------------- document list filter
+
+
+def listed(page) -> list[str]:
+    return page.evaluate("() => [...document.querySelectorAll('#doc-list li')].filter(li => !li.hidden).map(li => li.querySelector('.file').textContent)")
+
+
+def doc_toggles(page) -> dict[str, str]:
+    return page.evaluate("() => Object.fromEntries([...document.querySelectorAll('#doc-toggles .toggle')].map(b => [b.dataset.key, b.textContent]))")
+
+
+def test_document_list_search_by_file_and_lab(browser, live):
+    _, docs = live
+    page = open_doc(browser, live, "text")
+    everything = sorted(listed(page))
+    assert len(everything) == len(docs)
+    page.fill("#doc-search", docs["photo"].source_file.upper())
+    page.wait_for_timeout(100)
+    assert listed(page) == [docs["photo"].source_file]
+    lab = docs["mixed"].lab_name
+    page.fill("#doc-search", lab.lower())
+    page.wait_for_timeout(100)
+    shown = listed(page)
+    assert docs["mixed"].source_file in shown
+    assert all(d.lab_name == lab for d in docs.values() if d.source_file in shown)
+    page.fill("#doc-search", "no such document")
+    page.wait_for_timeout(100)
+    assert listed(page) == [] and page.is_visible("#list-empty")
+    page.click("#list-clear")
+    assert sorted(listed(page)) == everything
+
+
+def test_document_list_toggles(browser, live):
+    _, docs = live
+    page = open_doc(browser, live, "text")
+    labels = doc_toggles(page)
+    needs = [d for d in docs.values() if any(m.status in ("critical", "needs_review") for m in d.measurements)]
+    flagged = [d for d in docs.values() if d.doc_flags]
+    assert labels == {"needs": f"Needs attention ({len(needs)})", "flagged": f"Flagged ({len(flagged)})", "done": "Done (0)"}
+    page.click("#doc-toggles .toggle[data-key='needs']")
+    assert sorted(listed(page)) == sorted(d.source_file for d in needs)
+    page.click("#doc-toggles .toggle[data-key='needs']")
+    page.click("#doc-toggles .toggle[data-key='flagged']")
+    assert listed(page) == [d.source_file for d in flagged]
+    # Confirm every value of one document: it becomes Done.
+    doc = docs["photo"]
+    batch = page.evaluate(f"""async () => {{
+        const d = await api('/api/documents/{doc.id}');
+        for (const [i, m] of d.measurements.entries()) if (m.status !== 'auto_ok')
+            await api(`/api/documents/{doc.id}/measurements/${{i}}/confirm`, {{method: 'POST'}});
+        return (await api('/api/documents/{doc.id}/confirm-auto-ok', {{method: 'POST'}})).batch; }}""")
+    page.reload()
+    page.wait_for_selector("#doc-list li")
+    page.click("#doc-toggles .toggle[data-key='done']")
+    assert listed(page) == [doc.source_file] and doc_toggles(page)["done"] == "Done (1)"
+    page.evaluate(f"""async () => {{
+        await api('/api/documents/{doc.id}/undo-bulk', {{method: 'POST', headers: {{'Content-Type': 'application/json'}},
+            body: JSON.stringify({{batch: '{batch}'}})}});
+        const d = await api('/api/documents/{doc.id}');
+        for (const [i, m] of d.measurements.entries()) if (m.status === 'confirmed')
+            await api(`/api/documents/{doc.id}/measurements/${{i}}/undo`, {{method: 'POST'}}); }}""")

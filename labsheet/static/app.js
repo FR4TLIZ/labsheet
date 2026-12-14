@@ -4,7 +4,8 @@
 // ack: the reviewer ticked "I have checked this document against the original" (flagged documents only).
 const state = { csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false, ack: false, zoom: 1,
   // The value filter stays when another document is opened, to go through e.g. only Review values.
-  filter: { statuses: new Set(), query: "" } };
+  filter: { statuses: new Set(), query: "" },
+  listFilter: { query: "", toggles: new Set() } };
 const $ = (id) => document.getElementById(id);
 
 // Em and en dashes from documents or messages are shown as a plain hyphen.
@@ -73,6 +74,70 @@ function num(x, decimals) {
 
 // ---------------------------------------------------------------- document list
 
+// ---------------------------------------------------------------- document list filter
+// Search by file name and laboratory; toggles show documents that need attention (Critical or
+// Review values), are flagged, or are done (every value confirmed or corrected). Several toggles
+// show documents matching any of them.
+
+const LIST_TOGGLES = {
+  needs: { label: "Needs attention", test: (d) => (d.counts.critical || 0) + (d.counts.needs_review || 0) > 0 },
+  flagged: { label: "Flagged", test: (d) => d.doc_flags.length > 0 },
+  done: { label: "Done", test: (d) => {
+    const total = Object.values(d.counts).reduce((a, b) => a + b, 0);
+    return total > 0 && (d.counts.confirmed || 0) + (d.counts.corrected || 0) === total;
+  } },
+};
+
+function docMatches(d) {
+  const f = state.listFilter;
+  const q = fold(f.query.trim());
+  if (q && !fold(`${d.source_file} ${d.lab_name || ""}`).includes(q)) return false;
+  if (f.toggles.size && ![...f.toggles].some((k) => LIST_TOGGLES[k].test(d))) return false;
+  return true;
+}
+
+function applyListFilter() {
+  const box = $("doc-toggles");
+  box.replaceChildren();
+  for (const [key, t] of Object.entries(LIST_TOGGLES)) {
+    const b = el("button", `${t.label} (${state.docs.filter(t.test).length})`, "toggle");
+    b.type = "button";
+    b.dataset.key = key;
+    b.setAttribute("aria-pressed", String(state.listFilter.toggles.has(key)));
+    b.addEventListener("click", () => {
+      if (state.listFilter.toggles.has(key)) state.listFilter.toggles.delete(key);
+      else state.listFilter.toggles.add(key);
+      applyListFilter();
+    });
+    box.append(b);
+  }
+  let shown = 0;
+  for (const li of $("doc-list").children) {
+    const d = state.docs.find((x) => x.id === li.dataset.id);
+    li.hidden = !(d && docMatches(d));
+    if (!li.hidden) shown += 1;
+  }
+  $("list-empty").hidden = shown > 0 || !state.docs.length;
+  $("list-filters").hidden = !state.docs.length;
+}
+
+function clearListFilter() {
+  state.listFilter.query = "";
+  state.listFilter.toggles.clear();
+  $("doc-search").value = "";
+  applyListFilter();
+}
+
+$("doc-search").addEventListener("input", (ev) => {
+  state.listFilter.query = ev.target.value;
+  applyListFilter();
+});
+$("doc-search").addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") { ev.preventDefault(); clearListFilter(); ev.target.blur(); }
+  else if (ev.key === "Enter") { ev.preventDefault(); ev.target.blur(); }
+});
+$("list-clear").addEventListener("click", clearListFilter);
+
 async function loadList(selectId) {
   state.docs = await api("/api/documents");
   const list = $("doc-list");
@@ -91,6 +156,7 @@ async function loadList(selectId) {
     li.addEventListener("click", () => { clearMessages(); openDoc(d.id); });
     list.append(li);
   }
+  applyListFilter();
   $("empty").hidden = state.docs.length > 0;
   if (!state.docs.length) { $("viewer").hidden = true; $("compare").hidden = true; }
   if (selectId) openDoc(selectId);

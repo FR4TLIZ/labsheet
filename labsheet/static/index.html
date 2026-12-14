@@ -22,7 +22,15 @@
 </div>
 <main>
   <nav id="sidebar">
+    <div id="list-filters" class="filters">
+      <input id="doc-search" type="search" placeholder="Search files and labs" aria-label="Search documents">
+      <div id="doc-toggles" class="toggles" role="group" aria-label="Filter documents"></div>
+    </div>
     <ul id="doc-list"></ul>
+    <div id="list-empty" hidden>
+      <span>No documents match the filter.</span>
+      <button id="list-clear" type="button">Clear filters</button>
+    </div>
   </nav>
   <section id="empty" hidden>
     <div class="empty-card">
