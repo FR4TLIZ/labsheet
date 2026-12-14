@@ -1,0 +1,265 @@
+# Analyte dictionary used for name matching, unit normalization and plausibility checks.
+#
+# For each analyte:
+#   name          canonical name shown in the UI and reports
+#   synonyms      Polish names seen in lab reports (matched case- and accent-insensitively)
+#   synonyms_en   English names, also matched
+#   unit          canonical unit; every comparison happens in this unit
+#   units         allowed units with a linear conversion to the canonical unit:
+#                 canonical = a * value + b, written as [a, b]
+#   unconvertible units that are valid for the analyte but must never be converted automatically
+#                 (the factor depends on the assay); value is the plausibility range in that unit
+#   plausible     [low, high] in the canonical unit; outside -> IMPLAUSIBLE (catches reading errors)
+#   critical      optional {low, high} in the canonical unit; beyond -> status "critical"
+#   decimals      typical number of decimals per unit, used by the synthetic data generator
+#
+# Unit keys are normalized: lowercase, no spaces, "µ" for micro, "2" for "²". See labsheet/analytes.py.
+
+profiles:
+  glp1: [weight, bmi, hba1c, glucose, chol_total, ldl, hdl, triglycerides, alt, ast, lipase, creatinine, egfr]
+  fertility_female: [amh, fsh, lh, estradiol, progesterone, prolactin, tsh]
+  fertility_male: [sperm_concentration, progressive_motility, normal_morphology, fsh, lh, tsh]
+
+analytes:
+  weight:
+    name: Body weight
+    synonyms: [Masa ciała, Waga, Masa ciała (waga)]
+    synonyms_en: [Body weight, Weight]
+    unit: kg
+    units: {kg: [1, 0], lb: [0.4536, 0]}
+    plausible: [20, 400]  # DEMO - do weryfikacji klinicznej
+    decimals: {kg: 1, lb: 1}
+
+  bmi:
+    name: BMI
+    synonyms: [BMI, Wskaźnik masy ciała, Wskaźnik masy ciała (BMI)]
+    synonyms_en: [Body mass index]
+    unit: kg/m2
+    units: {kg/m2: [1, 0]}
+    plausible: [10, 90]  # DEMO - do weryfikacji klinicznej
+    decimals: {kg/m2: 1}
+
+  hba1c:
+    name: HbA1c
+    synonyms: [HbA1c, Hemoglobina glikowana, Hemoglobina glikowana (HbA1c), Hemoglobina glikozylowana]
+    synonyms_en: [Glycated hemoglobin, A1c]
+    unit: mmol/mol
+    units: {mmol/mol: [1, 0], "%": [10.93, -23.5]}
+    plausible: [10, 200]  # DEMO - do weryfikacji klinicznej
+    decimals: {mmol/mol: 0, "%": 1}
+
+  glucose:
+    name: Fasting glucose
+    synonyms: [Glukoza na czczo, Glukoza, Glukoza w surowicy, Glukoza w osoczu, Glukoza (na czczo)]
+    synonyms_en: [Fasting glucose, Glucose, Fasting plasma glucose]
+    unit: mmol/l
+    units: {mmol/l: [1, 0], mg/dl: [0.0555062167, 0]}  # mmol/l = mg/dl / 18.016
+    plausible: [1.0, 50]  # DEMO - do weryfikacji klinicznej
+    critical: {low: 2.5, high: 25}  # DEMO - do weryfikacji klinicznej
+    decimals: {mmol/l: 1, mg/dl: 0}
+
+  chol_total:
+    name: Total cholesterol
+    synonyms: [Cholesterol całkowity, Cholesterol, Cholesterol całk., CHOL]
+    synonyms_en: [Total cholesterol]
+    unit: mmol/l
+    units: {mmol/l: [1, 0], mg/dl: [0.0258598397, 0]}  # mmol/l = mg/dl / 38.67
+    plausible: [1, 20]  # DEMO - do weryfikacji klinicznej
+    decimals: {mmol/l: 2, mg/dl: 0}
+
+  ldl:
+    name: LDL cholesterol
+    synonyms: [Cholesterol LDL, LDL, Cholesterol frakcji LDL]
+    synonyms_en: [LDL-cholesterol, LDL cholesterol, LDL-C]
+    unit: mmol/l
+    units: {mmol/l: [1, 0], mg/dl: [0.0258598397, 0]}
+    plausible: [0.1, 15]  # DEMO - do weryfikacji klinicznej
+    decimals: {mmol/l: 2, mg/dl: 0}
+
+  hdl:
+    name: HDL cholesterol
+    synonyms: [Cholesterol HDL, HDL, Cholesterol frakcji HDL]
+    synonyms_en: [HDL-cholesterol, HDL cholesterol, HDL-C]
+    unit: mmol/l
+    units: {mmol/l: [1, 0], mg/dl: [0.0258598397, 0]}
+    plausible: [0.1, 5]  # DEMO - do weryfikacji klinicznej
+    decimals: {mmol/l: 2, mg/dl: 0}
+
+  triglycerides:
+    name: Triglycerides
+    synonyms: [Trójglicerydy, Triglicerydy, Trójglicerydy (TG), TG]
+    synonyms_en: [Triglycerides]
+    unit: mmol/l
+    units: {mmol/l: [1, 0], mg/dl: [0.0112905047, 0]}  # mmol/l = mg/dl / 88.57
+    plausible: [0.1, 60]  # DEMO - do weryfikacji klinicznej
+    critical: {high: 11.3}  # DEMO - do weryfikacji klinicznej
+    decimals: {mmol/l: 2, mg/dl: 0}
+
+  alt:
+    name: ALT
+    synonyms: [ALT, AlAT, ALT (GPT), Aminotransferaza alaninowa, Aminotransferaza alaninowa (ALT), GPT]
+    synonyms_en: [Alanine aminotransferase]
+    unit: U/l
+    units: {u/l: [1, 0], iu/l: [1, 0]}
+    plausible: [1, 5000]  # DEMO - do weryfikacji klinicznej
+    decimals: {u/l: 0, iu/l: 0}
+
+  ast:
+    name: AST
+    synonyms: [AST, AspAT, AST (GOT), Aminotransferaza asparaginianowa, Aminotransferaza asparaginianowa (AST), GOT]
+    synonyms_en: [Aspartate aminotransferase]
+    unit: U/l
+    units: {u/l: [1, 0], iu/l: [1, 0]}
+    plausible: [1, 5000]  # DEMO - do weryfikacji klinicznej
+    decimals: {u/l: 0, iu/l: 0}
+
+  lipase:
+    name: Lipase
+    synonyms: [Lipaza, Lipaza w surowicy]
+    synonyms_en: [Lipase]
+    unit: U/l
+    units: {u/l: [1, 0], iu/l: [1, 0]}
+    plausible: [1, 10000]  # DEMO - do weryfikacji klinicznej
+    critical: {high: 600}  # DEMO - do weryfikacji klinicznej
+    decimals: {u/l: 0, iu/l: 0}
+
+  creatinine:
+    name: Creatinine
+    synonyms: [Kreatynina, Kreatynina w surowicy]
+    synonyms_en: [Creatinine]
+    unit: µmol/l
+    units: {µmol/l: [1, 0], mg/dl: [88.4, 0]}
+    plausible: [10, 2000]  # DEMO - do weryfikacji klinicznej
+    critical: {high: 800}  # DEMO - do weryfikacji klinicznej
+    decimals: {µmol/l: 0, mg/dl: 2}
+
+  egfr:
+    name: eGFR
+    synonyms: [eGFR, GFR, Szacowany GFR, eGFR (CKD-EPI), Szacunkowy współczynnik filtracji kłębuszkowej]
+    synonyms_en: [Estimated GFR]
+    unit: ml/min/1.73m2
+    units: {ml/min/1.73m2: [1, 0]}
+    plausible: [2, 200]  # DEMO - do weryfikacji klinicznej
+    critical: {low: 15}  # DEMO - do weryfikacji klinicznej
+    decimals: {ml/min/1.73m2: 0}
+
+  amh:
+    name: AMH
+    synonyms: [AMH, Hormon antymüllerowski, Hormon anty-Müllerowski (AMH)]
+    synonyms_en: [Anti-Müllerian hormone]
+    unit: pmol/l
+    units: {pmol/l: [1, 0], ng/ml: [7.14, 0]}
+    plausible: [0.01, 250]  # DEMO - do weryfikacji klinicznej
+    decimals: {pmol/l: 2, ng/ml: 2}
+
+  fsh:
+    name: FSH
+    synonyms: [FSH, Folitropina, Folitropina (FSH), Hormon folikulotropowy]
+    synonyms_en: [Follicle-stimulating hormone]
+    unit: mIU/ml
+    units: {miu/ml: [1, 0], iu/l: [1, 0]}
+    plausible: [0.05, 250]  # DEMO - do weryfikacji klinicznej
+    decimals: {miu/ml: 2, iu/l: 2}
+
+  lh:
+    name: LH
+    synonyms: [LH, Lutropina, Lutropina (LH), Hormon luteinizujący]
+    synonyms_en: [Luteinizing hormone]
+    unit: mIU/ml
+    units: {miu/ml: [1, 0], iu/l: [1, 0]}
+    plausible: [0.05, 250]  # DEMO - do weryfikacji klinicznej
+    decimals: {miu/ml: 2, iu/l: 2}
+
+  estradiol:
+    name: Estradiol
+    synonyms: [Estradiol, Estradiol (E2), E2]
+    synonyms_en: [Oestradiol]
+    unit: pmol/l
+    units: {pmol/l: [1, 0], pg/ml: [3.671, 0]}
+    plausible: [5, 20000]  # DEMO - do weryfikacji klinicznej
+    decimals: {pmol/l: 1, pg/ml: 1}
+
+  progesterone:
+    name: Progesterone
+    synonyms: [Progesteron, P4]
+    synonyms_en: [Progesterone]
+    unit: nmol/l
+    units: {nmol/l: [1, 0], ng/ml: [3.180, 0]}
+    plausible: [0.1, 1000]  # DEMO - do weryfikacji klinicznej
+    decimals: {nmol/l: 2, ng/ml: 2}
+
+  prolactin:
+    name: Prolactin
+    synonyms: [Prolaktyna, Prolaktyna (PRL), PRL]
+    synonyms_en: [Prolactin]
+    unit: ng/ml
+    units: {ng/ml: [1, 0]}
+    # The ng/ml <-> mIU/l factor depends on the assay standard (e.g. 21.2 for WHO 84/500),
+    # so mIU/l is accepted but never converted; different units between documents -> UNIT_MISMATCH.
+    unconvertible: {miu/l: [10, 10000]}  # DEMO - do weryfikacji klinicznej
+    plausible: [0.5, 500]  # DEMO - do weryfikacji klinicznej
+    decimals: {ng/ml: 2, miu/l: 0}
+
+  tsh:
+    name: TSH
+    synonyms: [TSH, Tyreotropina, Tyreotropina (TSH), Hormon tyreotropowy, TSH 3-generacji]
+    synonyms_en: [Thyroid-stimulating hormone]
+    unit: µIU/ml
+    units: {µiu/ml: [1, 0], miu/l: [1, 0], µu/ml: [1, 0]}
+    plausible: [0.001, 150]  # DEMO - do weryfikacji klinicznej
+    decimals: {µiu/ml: 3, miu/l: 2, µu/ml: 3}
+
+  sperm_concentration:
+    name: Sperm concentration
+    synonyms: [Koncentracja plemników, Liczba plemników w 1 ml, Gęstość nasienia]
+    synonyms_en: [Sperm concentration]
+    unit: mln/ml
+    units: {mln/ml: [1, 0], 10^6/ml: [1, 0]}
+    plausible: [0, 500]  # DEMO - do weryfikacji klinicznej
+    decimals: {mln/ml: 1, 10^6/ml: 1}
+
+  progressive_motility:
+    name: Progressive motility
+    synonyms: [Ruchliwość postępowa, Ruch postępowy (PR), Ruchliwość postępowa (PR)]
+    synonyms_en: [Progressive motility]
+    unit: "%"
+    units: {"%": [1, 0]}
+    plausible: [0, 100]  # DEMO - do weryfikacji klinicznej
+    decimals: {"%": 0}
+
+  normal_morphology:
+    name: Normal morphology
+    synonyms: [Morfologia plemników (formy prawidłowe), Prawidłowa budowa morfologiczna, Formy prawidłowe]
+    synonyms_en: [Normal forms, Normal morphology]
+    unit: "%"
+    units: {"%": [1, 0]}
+    plausible: [0, 100]  # DEMO - do weryfikacji klinicznej
+    decimals: {"%": 0}
+
+# Written spellings of units mapped to the normalized keys above (after lowercasing and removing spaces).
+unit_aliases:
+  kg/m²: kg/m2
+  mg/dl: mg/dl
+  mmol/l: mmol/l
+  umol/l: µmol/l
+  μmol/l: µmol/l
+  uiu/ml: µiu/ml
+  μiu/ml: µiu/ml
+  µui/ml: µiu/ml
+  uu/ml: µu/ml
+  μu/ml: µu/ml
+  mj.m./ml: miu/ml
+  mj.m./l: miu/l
+  j.m./l: iu/l
+  u/l: u/l
+  j/l: u/l
+  iu/l: iu/l
+  ml/min/1,73m2: ml/min/1.73m2
+  ml/min/1,73m²: ml/min/1.73m2
+  ml/min/1.73m²: ml/min/1.73m2
+  mln/ml: mln/ml
+  x10^6/ml: 10^6/ml
+  ×10^6/ml: 10^6/ml
+  "10⁶/ml": 10^6/ml
+  lbs: lb
+  funty: lb
