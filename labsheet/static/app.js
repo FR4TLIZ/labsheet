@@ -454,7 +454,8 @@ document.addEventListener("keydown", async (ev) => {
 // ---------------------------------------------------------------- zoom
 // 100% = page fits the panel width. #page gets a width in % of the scroll area, and the value and
 // hidden-text boxes are positioned in % of #page, so they scale with the image.
-// Mouse first: the wheel (and a touchpad pinch) zooms around the cursor, dragging pans, a double
+// Mouse first: the mouse wheel and a touchpad pinch zoom around the cursor, two-finger scrolling
+// and dragging pan, a double
 // click toggles between fit and 250% at the clicked point. Keys + - 0 Z do the same in steps.
 
 const ZOOM_MIN = 0.5, ZOOM_MAX = 4, ZOOM_STEP = 0.25, ZOOM_VALUE = 2.5;
@@ -504,12 +505,25 @@ $("zoom-out").addEventListener("click", () => setZoom(state.zoom - ZOOM_STEP));
 $("zoom-fit").addEventListener("click", () => setZoom(1));
 $("zoom-value").addEventListener("click", zoomToValue);
 
-// The wheel zooms around the cursor, with or without Ctrl. A touchpad pinch arrives as a wheel
-// event with ctrlKey set and small deltas, so it gets a stronger factor.
+// What a wheel event is. A touchpad pinch arrives with ctrlKey set. A mouse wheel scrolls in lines
+// or pages, or in large whole-pixel steps. A touchpad scrolls in small, often fractional pixel deltas
+// and often has a horizontal component. Anything unclear is treated as scrolling.
+function wheelKind(ev) {
+  if (ev.ctrlKey) return "pinch";
+  if (ev.deltaMode !== 0) return "mouse";
+  if (ev.deltaX !== 0) return "touchpad";
+  if (!Number.isInteger(ev.deltaY)) return "touchpad";
+  if (Math.abs(ev.deltaY) >= 50) return "mouse";
+  return "unsure";
+}
+
+// The mouse wheel and a pinch zoom around the cursor; two-finger scrolling pans (native scroll).
 $("page-scroll").addEventListener("wheel", (ev) => {
+  const kind = wheelKind(ev);
+  if (kind !== "mouse" && kind !== "pinch") return;
   ev.preventDefault();
-  const dy = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaY;
-  const factor = Math.exp(-dy * (ev.ctrlKey ? 0.01 : 0.0015));
+  const dy = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaMode === 2 ? ev.deltaY * 400 : ev.deltaY;
+  const factor = Math.exp(-dy * (kind === "pinch" ? 0.01 : 0.0015));
   setZoom(state.zoom * factor, ev.clientX, ev.clientY, false);
 }, { passive: false });
 

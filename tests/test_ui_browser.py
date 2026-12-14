@@ -266,3 +266,49 @@ def test_only_parameter_names_use_an_ellipsis_with_full_name_in_tooltip(browser,
     names = page.evaluate("""() => [...document.querySelectorAll('#values .param-name, #values .param-sub')]
         .map(e => ({ellipsis: getComputedStyle(e).textOverflow, title: e.title, text: e.textContent}))""")
     assert names and all(n["ellipsis"] == "ellipsis" and n["title"] == n["text"] for n in names)
+
+
+# ---------------------------------------------------------------------------- touchpad vs mouse wheel
+
+
+def dispatch_wheel(page, init: dict) -> bool:
+    """Dispatch a synthetic wheel event in the middle of the preview; True if the app took it (zoom)."""
+    js_init = "{" + ", ".join(f"{k}: {str(v).lower() if isinstance(v, bool) else v}" for k, v in init.items()) + "}"
+    return page.evaluate(f"""() => {{ const s = document.getElementById('page-scroll').getBoundingClientRect();
+        const ev = new WheelEvent('wheel', Object.assign({{bubbles: true, cancelable: true,
+            clientX: s.left + s.width / 2, clientY: s.top + s.height / 2}}, {js_init}));
+        document.getElementById('page-scroll').dispatchEvent(ev); return ev.defaultPrevented; }}""")
+
+
+@pytest.mark.parametrize("init, zooms", [
+    (dict(deltaY=-100), True),                    # mouse wheel: large whole-pixel step
+    (dict(deltaY=-3, deltaMode=1), True),         # mouse wheel in line mode
+    (dict(deltaY=-4.5, ctrlKey=True), True),      # touchpad pinch (Chromium sets ctrlKey)
+    (dict(deltaY=-7.25), False),                  # touchpad: small fractional delta
+    (dict(deltaY=-30, deltaX=4), False),          # touchpad: horizontal component
+    (dict(deltaY=-12), False),                    # unsure: small whole number -> scroll
+])
+def test_wheel_events_are_told_apart(browser, live, init, zooms):
+    page = open_doc(browser, live, "text")
+    taken = dispatch_wheel(page, init)
+    page.wait_for_timeout(100)
+    assert taken is zooms
+    assert (zoom(page) != 1.0) is zooms
+
+
+def test_two_finger_scroll_pans_instead_of_zooming(browser, live):
+    page = open_doc(browser, live, "text")
+    page.keyboard.press("z")  # zoom in so there is room to move in both directions
+    page.wait_for_timeout(200)
+    pos = lambda: page.evaluate("() => { const s = document.getElementById('page-scroll'); return [s.scrollLeft, s.scrollTop]; }")  # noqa: E731
+    x, y = scroll_centre(page)
+    page.mouse.move(x, y)
+    left0, top0 = pos()
+    page.mouse.wheel(0, 40.5)  # fractional: touchpad
+    page.wait_for_timeout(300)
+    left1, top1 = pos()
+    page.mouse.wheel(30, 0)    # horizontal: touchpad
+    page.wait_for_timeout(300)
+    left2, _ = pos()
+    assert zoom(page) == pytest.approx(2.5)
+    assert top1 > top0 and left2 > left1
