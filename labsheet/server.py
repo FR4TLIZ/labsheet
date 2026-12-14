@@ -162,6 +162,33 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
             save_document(doc, cfg)
             return {"confirmed": changed}
 
+    def comparison(before: str, after: str) -> dict:
+        from labsheet.compare import compare
+
+        return compare(doc_or_404(before), doc_or_404(after), d)
+
+    @app.get("/api/compare")
+    def compare_view(before: str, after: str):
+        return comparison(before, after)
+
+    @app.get("/api/compare/export.{fmt}")
+    def compare_export(fmt: str, before: str, after: str):
+        from labsheet.compare import to_csv, to_xlsx
+
+        result = comparison(before, after)
+        if result["export_blocked"]:
+            raise HTTPException(409, "Export is blocked until every value of both documents is reviewed "
+                                     "and both documents belong to the same patient.")
+        name = f"before-after_{before}_{after}"
+        if fmt == "csv":
+            return Response(to_csv(result), media_type="text/csv; charset=utf-8",
+                            headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
+        if fmt == "xlsx":
+            return Response(to_xlsx(result),
+                            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            headers={"Content-Disposition": f'attachment; filename="{name}.xlsx"'})
+        raise HTTPException(404)
+
     @app.post("/api/documents")
     async def upload(request: Request):
         if extractor_factory is None:

@@ -108,3 +108,18 @@ def test_upload_processes_and_rejects(setup):
     bad = next(t for t in truths.values() if t.malicious == "fake_extension")
     r = client.post("/api/documents", headers=h, content=(out / bad.source_file).read_bytes())
     assert r.status_code == 422 and "Unsupported file type" in r.json()["detail"]
+
+
+def test_compare_export_blocked_until_reviewed(setup):
+    client, token, doc, *_ = setup
+    q = f"before={doc.id}&after={doc.id}"
+    view = client.get(f"/api/compare?{q}").json()
+    assert view["export_blocked"] and view["pending"] > 0
+    assert client.get(f"/api/compare/export.csv?{q}").status_code == 409
+    for i in range(len(doc.measurements)):
+        client.post(f"/api/documents/{doc.id}/measurements/{i}/confirm", headers={"X-CSRF-Token": token})
+    r = client.get(f"/api/compare/export.csv?{q}")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    x = client.get(f"/api/compare/export.xlsx?{q}")
+    assert x.status_code == 200 and x.content[:2] == b"PK"
+    assert client.get(f"/api/compare/export.html?{q}").status_code == 404
