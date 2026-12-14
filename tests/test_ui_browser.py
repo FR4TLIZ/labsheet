@@ -449,7 +449,7 @@ def test_bulk_confirm_counts_and_confirms_only_visible_rows(browser, live):
     assert n >= 1 and n < ok_total
     label = f"Confirm {n} visible OK value" + ("" if n == 1 else "s")
     assert page.inner_text("#bulk-confirm") == label
-    assert page.inner_text("#key-a") == label.lower()
+    assert page.inner_text("#key-a") == "c" + label[1:]  # "confirm 3 visible OK values"
     page.locator("body").click(position={"x": 5, "y": 5})  # leave the search field, then use the shortcut
     page.keyboard.press("a")
     page.wait_for_selector("#message-action:not([hidden])")

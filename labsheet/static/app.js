@@ -373,7 +373,8 @@ function updateBulk() {
     flaggedButton.disabled = !state.ack || !n;
     flaggedButton.title = note;
   }
-  $("key-a").textContent = state.doc.warning && !state.ack ? `${label.toLowerCase()} (after the check above)` : label.toLowerCase();
+  const lower = label.charAt(0).toLowerCase() + label.slice(1);  // "confirm all OK values", OK stays upper case
+  $("key-a").textContent = state.doc.warning && !state.ack ? `${lower} (after the check above)` : lower;
 }
 
 $("bulk-confirm").addEventListener("click", () => confirmAllAutoOk().catch((e) => message(sentence(e.message), "error")));
