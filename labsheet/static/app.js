@@ -100,7 +100,9 @@ function renderTable() {
     const m = state.doc.measurements[idx];
     const tr = el("tr", undefined, m.status);
     tr.dataset.pos = pos;
-    tr.append(el("td", m.status.replace("_", " "), "status"));
+    const status = el("td", undefined, "status");
+    status.append(el("span", m.status.replace("_", " "), `pill ${m.status}`));
+    tr.append(status);
     const name = el("td", m.raw_name);
     if (m.analyte) name.title = `dictionary: ${m.analyte}`;
     tr.append(name);

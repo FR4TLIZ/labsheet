@@ -66,11 +66,11 @@ main { flex: 1; min-height: 0; display: flex; }
 #doc-list .file { font-weight: 600; }
 #doc-list .meta { font-size: 12px; color: var(--text-muted); }
 .pill { display: inline-block; font-size: 11px; padding: 0 var(--s2); border-radius: var(--radius); margin-right: var(--s1); }
-.pill.critical, tr.critical td.status { background: var(--critical); color: #fff; }
-.pill.needs_review, tr.needs_review td.status { background: var(--review); color: #fff; }
-.pill.auto_ok, tr.auto_ok td.status { background: var(--ok); color: var(--ok-text); }
-.pill.confirmed, tr.confirmed td.status { background: var(--confirmed); color: #fff; }
-.pill.corrected, tr.corrected td.status { background: var(--corrected); color: #fff; }
+.pill.critical { background: var(--critical); color: #fff; }
+.pill.needs_review { background: var(--review); color: #fff; }
+.pill.auto_ok { background: var(--ok); color: var(--ok-text); }
+.pill.confirmed { background: var(--confirmed); color: #fff; }
+.pill.corrected { background: var(--corrected); color: #fff; }
 #message { padding: var(--s2) var(--s3); font-size: 12px; color: var(--text-soft); min-height: var(--s2); }
 #message.error { color: var(--critical); }
 #viewer, #compare { flex: 1; display: flex; min-width: 0; min-height: 0; }
@@ -97,9 +97,17 @@ th {
   padding: var(--s1) var(--s2); position: sticky; top: 0; background: var(--surface);
 }
 td { padding: var(--s1) var(--s2); border-bottom: 1px solid var(--line-soft); vertical-align: top; }
-td.status { font-size: 11px; white-space: nowrap; text-align: center; }
+/* Status: a 3px bar in the status colour on the left of the row and a small label in the first cell. */
+#values tbody tr { --row-status: transparent; }
+#values tbody tr.critical { --row-status: var(--critical); background: var(--critical-bg); }
+#values tbody tr.needs_review { --row-status: var(--review); }
+#values tbody tr.auto_ok { --row-status: var(--ok-text); }
+#values tbody tr.confirmed { --row-status: var(--confirmed); }
+#values tbody tr.corrected { --row-status: var(--corrected); }
+#values tbody td:first-child { border-left: 3px solid var(--row-status); }
+td.status { white-space: nowrap; }
+td.status .pill { margin-right: 0; }
 tr.selected td { outline: 2px solid var(--focus); outline-offset: -2px; }
-tr.critical td:not(.status) { background: var(--critical-bg); }
 td.flags { font-size: 12px; color: var(--error-text); }
 td input { width: 90px; font: inherit; }
 #compare { flex-direction: column; padding: var(--s3) var(--s4); overflow: auto; }
