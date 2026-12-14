@@ -5,11 +5,7 @@ import re
 from labsheet.analytes import Dictionary
 from labsheet.models import Flag, FlagCode, Measurement
 
-DOCUMENT_FLAG_REASON = {
-    FlagCode.SUSPECTED_INJECTION: "Document flagged: suspected injection.",
-    FlagCode.HIDDEN_TEXT: "Document flagged: hidden text.",
-    FlagCode.EXTRACTION_FAILED: "Document flagged: extraction failed.",
-}
+DOCUMENT_REASON = "Review required: document is flagged (see warning above)."
 
 
 def raw_decimals(value_raw: str | None) -> int:
@@ -71,7 +67,9 @@ def _sentence(text: str) -> str:
 
 
 def reasons(m: Measurement, d: Dictionary, doc_flags: list[Flag] | None = None) -> list[str]:
-    """Why a value needs a look, as full sentences: critical threshold, value flags, document flags."""
+    """Why this value needs a look, as full sentences: critical threshold and its own flags.
+    Document flags are explained once, in the warning above the table; a value flagged only because
+    of them gets one short line pointing there."""
     out: list[str] = []
     if m.analyte and m.value_canonical is not None and m.unit == d.analytes[m.analyte].unit:
         a = d.analytes[m.analyte]
@@ -81,8 +79,8 @@ def reasons(m: Measurement, d: Dictionary, doc_flags: list[Flag] | None = None) 
         if a.critical_high is not None and m.value_canonical > a.critical_high:
             out.append(f"Above configured critical threshold {fmt_number(a.critical_high, a.display_decimals)} {unit}.")
     out += [_sentence(f.message) for f in m.flags]
-    for f in doc_flags or []:
-        out.append(DOCUMENT_FLAG_REASON.get(f.code, f"Document flagged: {_sentence(f.message)}"))
+    if not out and doc_flags:
+        out.append(DOCUMENT_REASON)
     return out
 
 

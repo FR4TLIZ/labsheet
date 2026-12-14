@@ -52,7 +52,8 @@ def test_every_review_and_critical_value_has_a_reason():
     rs = [measurement_display(m, D, doc.doc_flags)["reasons"] for m in doc.measurements]
     assert rs[0][0] == "Below configured critical threshold 2.5 mmol/l."
     assert rs[1][0] == "Above configured critical threshold 600 U/l."
-    assert rs[2] == ["Document flagged: suspected injection."]
+    assert rs[2] == ["Review required: document is flagged (see warning above)."]
+    assert not any("document is flagged" in x for x in rs[0] + rs[1])  # own reasons only
     assert all(r and all(x.endswith(".") for x in r) for r in rs)
 
 
