@@ -235,3 +235,26 @@ a one-line before/after toolbar with out-of-range notes instead of the range and
   experimental (also in SECURITY.md).
 - Tests: 178 passed. The CSV/XLSX export keeps its columns (including direction and in-range),
   only the on-screen sheet dropped them.
+
+## Flagged documents (done)
+
+The rule stays: a document-level flag sends every value to review. Changes are in how that is shown
+and handled, one commit each.
+
+1. The warning says what was found and where: hidden text excerpt (up to about 200 characters, in
+   quotes), its kind (white text, microscopic font, outside the page) and page, with a dashed
+   purple box on the page image; for a suspected injection, the matching line and whether it was in
+   visible or hidden text; one sentence on what was sent to the model and one on what it means.
+   Hidden text now keeps its spaces across wrapped lines and matches the generated text exactly.
+2. Document reasons are no longer repeated under every row; a value flagged only because of the
+   document shows "Review required: document is flagged (see warning above)."
+3. "Confirm all values" for flagged documents, enabled only after ticking "I have checked this
+   document against the original"; A explains this first. Every decision on a flagged document is
+   written to `audit.jsonl` with the flag codes and whether the check was confirmed.
+4. False alarms: 0 of 49 clean documents in the evaluation set (and 0 of 5 clean examples) get
+   SUSPECTED_INJECTION or HIDDEN_TEXT; 5 of 7 attack documents do (the 2 "subtle" ones have no
+   trigger words by design). No heuristic change was needed; the number is now part of every
+   evaluation report, with a regression test.
+
+No API spend: the evaluation set and the example results were reprocessed from the cache.
+Tests: 186 passed, 1 skipped (the small test set has no microscopic-text attack).
