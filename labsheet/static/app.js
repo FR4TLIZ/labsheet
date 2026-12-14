@@ -113,7 +113,6 @@ async function openDoc(id, keepSel) {
   state.ack = false;
   setZoom(1);
   renderWarning(doc.warning);
-  $("key-a").textContent = doc.warning ? "confirm all values (after the check above)" : "confirm all OK values";
   const nav = $("page-nav");
   nav.replaceChildren();
   if (doc.pages > 1) {
@@ -159,7 +158,7 @@ function renderWarning(w) {
   button.disabled = !state.ack;
   check.addEventListener("change", () => {
     state.ack = check.checked;
-    button.disabled = !check.checked;
+    updateBulk();
     if (check.checked) clearMessages();
   });
   button.addEventListener("click", () => confirmAllFlagged().catch((e) => message(sentence(e.message), "error")));
@@ -173,16 +172,23 @@ const ackQuery = () => (state.doc && state.doc.warning && state.ack ? "?acknowle
 async function confirmAllFlagged() {
   if (!state.ack) {
     message("First tick “I have checked this document against the original” in the warning above the table; "
-      + "then press A or use Confirm all values.", "info");
+      + "then press A or use the confirm button there.", "info");
+    return;
+  }
+  const targets = bulkTargets();
+  const filtered = filterActive();
+  if (!targets.length) {
+    nothingToBulkConfirm(filtered ? "There are no visible values to confirm." : "There are no values left to confirm.");
     return;
   }
   const res = await api(`/api/documents/${state.doc.id}/confirm-all`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ acknowledged: true }),
+    body: JSON.stringify({ acknowledged: true, indices: targets }),
   });
   await refreshAfterChange(0);
-  bulkDone(res, "value", "values", "All values of this document are already reviewed.");
+  bulkDone(res, filtered ? "visible value" : "value", filtered ? "visible values" : "values",
+    filtered ? "There are no visible values to confirm." : "There are no values left to confirm.");
 }
 
 // Dashed boxes where hidden text sits on the current page (different from the value box).
@@ -262,6 +268,50 @@ function applyFilter() {
   select(state.sel);
 }
 
+// ---------------------------------------------------------------- bulk confirmation
+// A and the bulk buttons confirm exactly the rows the reviewer can see. Critical values are never
+// confirmed in bulk, only one by one.
+
+function bulkTargets() {
+  const flagged = Boolean(state.doc.warning);
+  const allowed = flagged ? ["auto_ok", "needs_review"] : ["auto_ok"];
+  return visiblePositions().map((pos) => state.order[pos])
+    .filter((idx) => allowed.includes(state.doc.measurements[idx].status));
+}
+
+function bulkLabel() {
+  const n = bulkTargets().length;
+  const filtered = filterActive();
+  if (state.doc.warning) {
+    if (!n) return filtered ? "No visible values to confirm" : "No values to confirm";
+    return filtered ? `Confirm ${plural(n, "visible value", "visible values")}` : `Confirm all values (${n})`;
+  }
+  if (!n) return filtered ? "No visible OK values to confirm" : "No OK values to confirm";
+  return filtered ? `Confirm ${plural(n, "visible OK value", "visible OK values")}` : `Confirm all OK values (${n})`;
+}
+
+function updateBulk() {
+  if (!state.doc) return;
+  const label = bulkLabel();
+  const n = bulkTargets().length;
+  const hasCritical = visiblePositions().some((pos) => state.doc.measurements[state.order[pos]].status === "critical");
+  const note = hasCritical ? "Critical values are confirmed one by one." : "";
+  const bulk = $("bulk-confirm");
+  bulk.hidden = Boolean(state.doc.warning);  // flagged documents use the button in the warning
+  bulk.textContent = label;
+  bulk.disabled = !n;
+  bulk.title = note;
+  const flaggedButton = $("confirm-all");
+  if (flaggedButton) {
+    flaggedButton.textContent = label;
+    flaggedButton.disabled = !state.ack || !n;
+    flaggedButton.title = note;
+  }
+  $("key-a").textContent = state.doc.warning && !state.ack ? `${label.toLowerCase()} (after the check above)` : label.toLowerCase();
+}
+
+$("bulk-confirm").addEventListener("click", () => confirmAllAutoOk().catch((e) => message(sentence(e.message), "error")));
+
 function clearFilters() {
   state.filter.statuses.clear();
   state.filter.query = "";
@@ -311,6 +361,7 @@ function applyFilterRows() {
   }
   renderFilters();
   $("filter-empty").hidden = visiblePositions().length > 0;
+  updateBulk();
 }
 
 // Why a value needs a look, as full sentences.
@@ -414,17 +465,33 @@ async function confirmSelected() {
   await refreshAfterChange(state.sel + 1);
 }
 
+// Nothing to confirm in bulk: say why (Critical values are only confirmed one by one).
+function nothingToBulkConfirm(none) {
+  const critical = visiblePositions().some((pos) => state.doc.measurements[state.order[pos]].status === "critical");
+  message(critical ? "Critical values are confirmed one by one: select the value and press Enter." : none, "info");
+}
+
 async function confirmAllAutoOk() {
-  const res = await api(`/api/documents/${state.doc.id}/confirm-auto-ok`, { method: "POST" });
+  const targets = bulkTargets();
+  const filtered = filterActive();
+  if (!targets.length) {
+    nothingToBulkConfirm(filtered ? "There are no visible OK values to confirm." : "There are no OK values left to confirm.");
+    return;
+  }
+  const res = await api(`/api/documents/${state.doc.id}/confirm-auto-ok`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ indices: targets }),
+  });
   await refreshAfterChange(0);
-  bulkDone(res, "OK value", "OK values", "There are no OK values left to confirm.");
+  bulkDone(res, filtered ? "visible OK value" : "OK value", filtered ? "visible OK values" : "OK values",
+    filtered ? "There are no visible OK values to confirm." : "There are no OK values left to confirm.");
 }
 
 // After a bulk confirmation the message offers Undo for 15 s (or until the view changes).
 function bulkDone(res, one, many, none) {
   if (!res.confirmed.length) { message(none, "info"); return; }
   const docId = state.doc.id;
-  message(`Confirmed ${plural(res.confirmed.length, one, many)}.`, "success", {
+  const critical = res.skipped_critical ? ` ${plural(res.skipped_critical, "Critical value was", "Critical values were")} left for one-by-one review.` : "";
+  message(`Confirmed ${plural(res.confirmed.length, one, many)}.${critical}`, "success", {
     timeout: 15000,
     action: { label: "Undo", run: () => undoBulk(docId, res.batch) },
   });

@@ -38,8 +38,13 @@ class Correction(BaseModel):
     unit_raw: str | None = None
 
 
+class Selection(BaseModel):
+    indices: list[int] | None = None  # rows shown to the reviewer (a filter is active); None = all
+
+
 class Acknowledgement(BaseModel):
     acknowledged: bool = False
+    indices: list[int] | None = None
 
 
 class BulkUndo(BaseModel):
@@ -182,8 +187,8 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
 
     @app.post("/api/documents/{doc_id}/confirm-all")
     def confirm_all(doc_id: str, body: Acknowledgement):
-        """Confirm every value of a flagged document, only after the reviewer confirms checking it
-        against the original."""
+        """Confirm the values of a flagged document (all, or the visible ones), only after the reviewer
+        confirms checking it against the original. Critical values are never confirmed in bulk."""
         with lock:
             doc = doc_or_404(doc_id)
             if not doc.doc_flags:
@@ -192,8 +197,13 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
                 raise HTTPException(409, "Confirm that you have checked this document against the original first.")
             changed = []
             batch = secrets.token_hex(6)
+            wanted = set(range(len(doc.measurements))) if body.indices is None else set(body.indices)
+            skipped_critical = 0
             for i, m in enumerate(doc.measurements):
-                if m.status in ("confirmed", "corrected"):
+                if i not in wanted or m.status in ("confirmed", "corrected"):
+                    continue
+                if m.status == "critical":
+                    skipped_critical += 1
                     continue
                 old = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
                 m.status = "confirmed"
@@ -204,16 +214,19 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
                              {**flag_record(doc, True), "batch": batch})
             doc.last_bulk = {"id": batch, "indices": changed} if changed else None
             save_document(doc, cfg)
-            return {"confirmed": changed, "batch": doc.last_bulk["id"] if changed else None}
+            return {"confirmed": changed, "batch": doc.last_bulk["id"] if changed else None,
+                    "skipped_critical": skipped_critical}
 
     @app.post("/api/documents/{doc_id}/confirm-auto-ok")
-    def confirm_auto(doc_id: str):
+    def confirm_auto(doc_id: str, body: Selection | None = None):
+        """Confirm the OK values (all, or the visible ones when a filter is active)."""
         with lock:
             doc = doc_or_404(doc_id)
             changed = []
             batch = secrets.token_hex(6)
+            wanted = None if body is None or body.indices is None else set(body.indices)
             for i, m in enumerate(doc.measurements):
-                if m.status == "auto_ok":
+                if m.status == "auto_ok" and (wanted is None or i in wanted):
                     m.status = "confirmed"
                     changed.append(i)
                     audit.append(audit_path, "confirm_auto_ok", doc_id, i, m.raw_name,

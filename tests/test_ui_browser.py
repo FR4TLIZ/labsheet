@@ -425,3 +425,83 @@ def test_filter_stays_when_another_document_is_opened(browser, live):
     rows = visible_rows(page)
     assert all(r["status"] == "Review" for r in rows)
     assert (rows == []) == page.is_visible("#filter-empty")
+
+
+# ---------------------------------------------------------------------------- bulk confirmation and filters
+
+
+def api_statuses(page, doc_id: str) -> list[str]:
+    return page.evaluate(f"async () => (await (await fetch('/api/documents/{doc_id}')).json()).measurements.map(m => m.status)")
+
+
+def test_bulk_confirm_counts_and_confirms_only_visible_rows(browser, live):
+    _, docs = live
+    doc = docs["mixed"]
+    page = open_doc(browser, live, "mixed")
+    page.fill("#value-search", "")
+    page.keyboard.press("Escape")
+    ok_total = sum(1 for s in api_statuses(page, doc.id) if s == "auto_ok")
+    assert page.inner_text("#bulk-confirm") == f"Confirm all OK values ({ok_total})"
+    page.fill("#value-search", "chol")
+    page.wait_for_timeout(150)
+    visible_ok = [r for r in visible_rows(page) if r["status"] == "OK"]
+    n = len(visible_ok)
+    assert n >= 1 and n < ok_total
+    label = f"Confirm {n} visible OK value" + ("" if n == 1 else "s")
+    assert page.inner_text("#bulk-confirm") == label
+    assert page.inner_text("#key-a") == label.lower()
+    page.locator("body").click(position={"x": 5, "y": 5})  # leave the search field, then use the shortcut
+    page.keyboard.press("a")
+    page.wait_for_selector("#message-action:not([hidden])")
+    assert page.inner_text("#message-text") == f"Confirmed {n} visible OK value{'' if n == 1 else 's'}."
+    assert page.inner_text("#message-action") == "Undo"
+    statuses = api_statuses(page, doc.id)
+    assert statuses.count("confirmed") == n and statuses.count("auto_ok") == ok_total - n
+    page.click("#message-action")
+    page.wait_for_timeout(300)
+    assert api_statuses(page, doc.id).count("auto_ok") == ok_total
+
+
+def test_critical_values_are_not_bulk_confirmed(browser, live):
+    _, docs = live
+    doc = docs["mixed"]
+    page = open_doc(browser, live, "mixed")
+    page.keyboard.press("Escape")
+    press_toggle(page, "Critical")
+    assert page.inner_text("#bulk-confirm") == "No visible OK values to confirm"
+    assert page.is_disabled("#bulk-confirm")
+    page.keyboard.press("a")
+    page.wait_for_timeout(200)
+    assert page.inner_text("#message-text").startswith("Critical values are confirmed one by one")
+    assert "critical" in api_statuses(page, doc.id)
+    page.keyboard.press("Enter")  # one by one is allowed
+    page.wait_for_timeout(300)
+    assert api_statuses(page, doc.id)[[i for i, m in enumerate(doc.measurements) if m.status == "critical"][0]] == "confirmed"
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(100)
+    press_toggle(page, "Confirmed")
+    page.keyboard.press("u")  # restore for the other tests
+    page.wait_for_timeout(300)
+    assert "critical" in api_statuses(page, doc.id)
+
+
+def test_flagged_document_bulk_button_follows_the_filter(browser, live):
+    _, docs = live
+    doc = docs["flagged"]
+    page = open_doc(browser, live, "flagged")
+    page.keyboard.press("Escape")
+    total = sum(1 for s in api_statuses(page, doc.id) if s in ("auto_ok", "needs_review"))
+    assert page.is_hidden("#bulk-confirm")
+    assert page.inner_text("#confirm-all") == f"Confirm all values ({total})" and page.is_disabled("#confirm-all")
+    page.check("#flag-ack")
+    page.fill("#value-search", visible_rows(page)[0]["name"])
+    page.wait_for_timeout(150)
+    n = len(visible_rows(page))
+    assert page.inner_text("#confirm-all") == f"Confirm {n} visible value{'' if n == 1 else 's'}"
+    page.click("#confirm-all")
+    page.wait_for_selector("#message-action:not([hidden])")
+    assert page.inner_text("#message-text") == f"Confirmed {n} visible value{'' if n == 1 else 's'}."
+    assert api_statuses(page, doc.id).count("confirmed") == n
+    page.click("#message-action")
+    page.wait_for_timeout(300)
+    assert api_statuses(page, doc.id).count("confirmed") == 0

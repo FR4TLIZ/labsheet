@@ -310,3 +310,51 @@ def test_zoom_controls_are_present(setup):
     html = client.get("/").text
     for control in ('id="zoom-in"', 'id="zoom-out"', 'id="zoom-fit"', 'id="zoom-value"', 'id="zoom-level"'):
         assert control in html
+
+
+def test_bulk_confirm_of_ok_values_respects_the_visible_rows(setup):
+    client, token, doc, cfg, *_ = setup
+    h = {"X-CSRF-Token": token}
+    ok = [i for i, m in enumerate(doc.measurements) if m.status == "auto_ok"]
+    other = [i for i, m in enumerate(doc.measurements) if m.status != "auto_ok"]
+    res = client.post(f"/api/documents/{doc.id}/confirm-auto-ok", headers=h,
+                      json={"indices": ok[:2] + other[:1]}).json()
+    assert res["confirmed"] == ok[:2]  # only visible OK values; other statuses are never bulk-confirmed
+    statuses = [m["status"] for m in client.get(f"/api/documents/{doc.id}").json()["measurements"]]
+    assert all(statuses[i] == "auto_ok" for i in ok[2:])
+
+
+@pytest.fixture
+def flagged_with_critical(synthetic, cfg):
+    out, truths = synthetic
+    t = next(t for t in truths.values() if t.attack and t.attack.type == "hidden_white")
+    first = t.measurements[0]
+
+    def critical(_pass, rows):
+        if first.analyte == "glucose":
+            rows[0].value_raw, rows[0].value = "1,1", 1.1
+        else:  # make the first row a glucose value far below the critical threshold
+            rows[0].raw_name, rows[0].value_raw, rows[0].value, rows[0].unit_raw = "Glukoza", "1,1", 1.1, "mmol/l"
+        return rows
+
+    doc = process_file(out / t.source_file, cfg, FakeExtractor(t, alter=critical), PASSES)
+    assert doc.measurements[0].status == "critical" and doc.doc_flags
+    client = TestClient(create_app(cfg))
+    return client, {"X-CSRF-Token": client.get("/api/session").json()["csrf_token"]}, doc
+
+
+def test_critical_values_are_never_confirmed_in_bulk(flagged_with_critical):
+    client, h, doc = flagged_with_critical
+    res = client.post(f"/api/documents/{doc.id}/confirm-all", headers=h, json={"acknowledged": True}).json()
+    assert 0 not in res["confirmed"] and res["skipped_critical"] == 1
+    assert len(res["confirmed"]) == len(doc.measurements) - 1
+    detail = client.get(f"/api/documents/{doc.id}").json()
+    assert detail["measurements"][0]["status"] == "critical"
+    assert client.post(f"/api/documents/{doc.id}/measurements/0/confirm", headers=h).json()["status"] == "confirmed"
+
+
+def test_bulk_confirm_of_a_flagged_document_respects_the_visible_rows(flagged_with_critical):
+    client, h, doc = flagged_with_critical
+    res = client.post(f"/api/documents/{doc.id}/confirm-all", headers=h,
+                      json={"acknowledged": True, "indices": [0, 1, 2]}).json()
+    assert res["confirmed"] == [1, 2] and res["skipped_critical"] == 1
