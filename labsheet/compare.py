@@ -50,7 +50,7 @@ def compare(before: Document, after: Document, d: Dictionary | None = None) -> d
         name = d.analytes[k].name if any_m.analyte else any_m.raw_name
         notes: list[str] = []
         if len(a_map.get(k, [])) > 1 or len(b_map.get(k, [])) > 1:
-            notes.append("several values in one document; first one used")
+            notes.append("Several values in one document; the first one is used.")
 
         def val(m):
             if m is None:
@@ -64,15 +64,15 @@ def compare(before: Document, after: Document, d: Dictionary | None = None) -> d
         unit = ua or ub
         change = pct = direction = None
         if ma is None:
-            notes.append("missing in the 'before' test")
+            notes.append("Missing in the before test.")
         elif mb is None:
-            notes.append("missing in the 'after' test")
+            notes.append("Missing in the after test.")
         elif ua is not None and ub is not None and d.unit_key(ua) != d.unit_key(ub):
-            notes.append(f"UNIT_MISMATCH: {ua} vs {ub}, not converted automatically")
+            notes.append(f"Units differ ({pretty_unit(ua)} and {pretty_unit(ub)}) and are not converted automatically.")
             unit = None
         elif va is not None and vb is not None:
             if ma.qualifier or mb.qualifier:
-                notes.append("value at a detection limit (<, >); change not computed")
+                notes.append("A value is at a detection limit, so no change is computed.")
             else:
                 change = vb - va
                 pct = (change / va * 100) if va != 0 else None
@@ -86,13 +86,13 @@ def compare(before: Document, after: Document, d: Dictionary | None = None) -> d
             "change": None if change is None else round(change, 6),
             "change_pct": None if pct is None else round(pct, 2), "direction": direction,
             "before_in_range": _in_range(ma) if ma else None, "after_in_range": _in_range(mb) if mb else None,
-            "note": "; ".join(notes), "pending_review": pending, "decimals": decimals,
+            "note": " ".join(notes), "pending_review": pending, "decimals": decimals,
         })
     warnings = []
     if not before.patient_ref or before.patient_ref != after.patient_ref:
-        warnings.append("The documents do not belong to the same patient (or the patient could not be identified).")
+        warnings.append("The documents do not belong to the same patient, or the patient could not be identified.")
     if before.collected_at and after.collected_at and after.collected_at < before.collected_at:
-        warnings.append("The 'after' document is older than the 'before' document.")
+        warnings.append("The after document is older than the before document.")
     pending = sum(1 for r in rows if r["pending_review"])
     return {
         "before": {"id": before.id, "source_file": before.source_file, "lab_name": before.lab_name,

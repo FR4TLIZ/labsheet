@@ -130,3 +130,10 @@ def test_document_carries_display_decimals(setup):
     detail = client.get(f"/api/documents/{doc.id}").json()
     assert len(detail["display"]) == len(detail["measurements"])
     assert all(isinstance(x["decimals"], int) for x in detail["display"])
+
+
+def test_ui_shows_no_internal_names(setup):
+    client, *_ = setup
+    html = client.get("/").text
+    for internal in ("auto_ok", "needs_review", "pdf_text", "pdf_scan", "image+ocr", "(s)", "—", "–"):
+        assert internal not in html

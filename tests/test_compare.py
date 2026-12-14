@@ -57,8 +57,8 @@ def test_parameter_in_one_document_only_is_kept():
     before = doc("a", "2026-01-10", [meas("Glukoza", "5,0", "mmol/l"), meas("TSH", "1,2", "µIU/ml")])
     after = doc("b", "2026-05-10", [meas("Glukoza", "5,0", "mmol/l"), meas("LH", "4,0", "mIU/ml")])
     rows = {r["parameter"]: r for r in compare(before, after)["rows"]}
-    assert rows["TSH"]["note"] == "missing in the 'after' test" and rows["TSH"]["after"] is None
-    assert rows["LH"]["note"] == "missing in the 'before' test"
+    assert rows["TSH"]["note"] == "Missing in the after test." and rows["TSH"]["after"] is None
+    assert rows["LH"]["note"] == "Missing in the before test."
     assert rows["Fasting glucose"]["direction"] == "same"
 
 
@@ -66,7 +66,7 @@ def test_prolactin_units_are_not_converted():
     before = doc("a", "2026-01-10", [meas("Prolaktyna", "12,0", "ng/ml")])
     after = doc("b", "2026-05-10", [meas("Prolaktyna", "250", "mIU/l")])
     row = compare(before, after)["rows"][0]
-    assert row["change"] is None and "UNIT_MISMATCH" in row["note"]
+    assert row["change"] is None and "Units differ" in row["note"]
 
 
 def test_export_blocked_until_reviewed_and_for_other_patient():

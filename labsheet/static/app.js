@@ -29,6 +29,13 @@ async function api(path, options = {}) {
   return res.json();
 }
 
+// Labels shown to people; internal names (auto_ok, pdf_text, image+ocr) never appear in the UI.
+const STATUS_LABEL = { critical: "Critical", needs_review: "Review", auto_ok: "OK", confirmed: "Confirmed", corrected: "Corrected" };
+const KIND_LABEL = { pdf_text: "PDF", pdf_scan: "Scan", photo: "Photo" };
+const SENT_LABEL = { text: "masked text sent to the model", "image+ocr": "masked image and OCR text sent to the model" };
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const sentence = (t) => { const s = String(t || "").trim(); return !s || /[.!?]$/.test(s) ? s : `${s}.`; };
+
 // Computed values: fixed decimals from the analyte dictionary (served with each value), dot separator.
 function num(x, decimals) {
   if (x === null || x === undefined) return "";
@@ -46,17 +53,17 @@ async function loadList(selectId) {
     const li = el("li");
     li.dataset.id = d.id;
     li.append(el("div", d.source_file, "file"));
-    li.append(el("div", [d.lab_name || "unknown lab", d.collected_at || "no date", d.kind].join(" · "), "meta"));
+    li.append(el("div", [d.lab_name || "Unknown lab", d.collected_at || "No date", KIND_LABEL[d.kind]].join(" · "), "meta"));
     const counts = el("div");
     for (const s of ["critical", "needs_review", "auto_ok", "confirmed", "corrected"]) {
-      if (d.counts[s]) counts.append(el("span", `${d.counts[s]} ${s.replace("_", " ")}`, `pill ${s}`));
+      if (d.counts[s]) counts.append(el("span", `${d.counts[s]} ${STATUS_LABEL[s]}`, `pill ${s}`));
     }
-    if (d.doc_flags.length) counts.append(el("span", "⚠ document flag", "pill critical"));
+    if (d.doc_flags.length) counts.append(el("span", "Document flagged", "pill critical"));
     li.append(counts);
     li.addEventListener("click", () => openDoc(d.id));
     list.append(li);
   }
-  if (!state.docs.length) message("No documents yet. Upload a PDF or photo, or run `labsheet extract`.");
+  if (!state.docs.length) message("There are no documents yet. Upload a PDF or a photo to start.");
   if (selectId) openDoc(selectId);
 }
 
@@ -71,10 +78,10 @@ async function openDoc(id, keepSel) {
   $("compare").hidden = true;
   $("viewer").hidden = false;
   for (const li of $("doc-list").children) li.classList.toggle("active", li.dataset.id === id);
-  $("doc-head").textContent = `${doc.source_file} — ${doc.lab_name || "unknown lab"}, collected ${doc.collected_at || "?"} (${doc.kind}; sent to model: ${doc.input_sent_to_model})`;
+  $("doc-head").textContent = `${doc.source_file} — ${doc.lab_name || "unknown lab"}, collected ${doc.collected_at || "?"} (${KIND_LABEL[doc.kind]}; ${SENT_LABEL[doc.input_sent_to_model] || "nothing sent to the model"})`;
   const flags = $("doc-flags");
   flags.replaceChildren();
-  for (const f of doc.doc_flags) flags.append(el("div", `${f.code}: ${f.message}`, "banner"));
+  for (const f of doc.doc_flags) flags.append(el("div", sentence(f.message), "banner"));
   const nav = $("page-nav");
   nav.replaceChildren();
   if (doc.pages > 1) {
@@ -105,7 +112,7 @@ function renderTable() {
     const tr = el("tr", undefined, m.status);
     tr.dataset.pos = pos;
     const status = el("td", undefined, "status");
-    status.append(el("span", m.status.replace("_", " "), `pill ${m.status}`));
+    status.append(el("span", STATUS_LABEL[m.status], `pill ${m.status}`));
     tr.append(status);
     const disp = state.doc.display[idx];
     tr.append(paramCell(disp.name, disp.in_dictionary ? disp.raw_name : "not in dictionary"));
@@ -162,7 +169,8 @@ async function confirmSelected() {
 
 async function confirmAllAutoOk() {
   const res = await api(`/api/documents/${state.doc.id}/confirm-auto-ok`, { method: "POST" });
-  message(`Confirmed ${res.confirmed.length} auto_ok value(s).`);
+  message(res.confirmed.length ? `Confirmed ${plural(res.confirmed.length, "OK value", "OK values")}.`
+    : "There are no OK values left to confirm.");
   await refreshAfterChange(0);
 }
 
@@ -211,10 +219,10 @@ function startEdit() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ value_raw: vIn.value, unit_raw: uIn.value }),
       });
-      message(`Corrected ${m.raw_name}.`);
+      message(`The value of ${state.doc.display[idx].name} was corrected.`);
       await refreshAfterChange(state.sel + 1);
     } catch (e) {
-      message(e.message, true);
+      message(`The correction was not saved. ${sentence(e.message)}`, true);
       renderTable();
       select(state.sel);
     }
@@ -248,17 +256,17 @@ $("upload").addEventListener("change", async (ev) => {
   const file = ev.target.files[0];
   ev.target.value = "";
   if (!file) return;
-  message(`Processing ${file.name}… (OCR and two model passes, usually 10-30 s)`);
+  message(`Processing ${file.name}. OCR and two model passes usually take 10 to 30 seconds.`);
   try {
     const res = await api("/api/documents", {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
       body: file,
     });
-    message(`Processed ${file.name}.`);
+    message(`${file.name} was processed.`);
     await loadList(res.id);
   } catch (e) {
-    message(`Rejected: ${e.message}`, true);
+    message(`${file.name} was rejected. ${sentence(e.message)}`, true);
   }
 });
 
@@ -308,7 +316,7 @@ $("cmp-run").addEventListener("click", async () => {
       tbody.append(tr);
     }
     const notes = [...res.warnings];
-    if (res.export_blocked) notes.push(`Export is blocked until all values are reviewed (${res.pending} pending).`);
+    if (res.pending) notes.push(`Export is blocked until all values are reviewed; ${plural(res.pending, "value is", "values are")} still pending.`);
     $("cmp-note").textContent = notes.join(" ");
     if (!res.export_blocked) {
       const q = `before=${encodeURIComponent(a)}&after=${encodeURIComponent(b)}`;
