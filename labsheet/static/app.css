@@ -81,7 +81,9 @@ main { flex: 1; min-height: 0; display: flex; }
 #page-img { width: 100%; display: block; box-shadow: var(--page-shadow); }
 #bbox { position: absolute; border: 3px solid var(--bbox); background: var(--bbox-fill); display: none; pointer-events: none; }
 #panel { flex: 1; min-width: 0; overflow: auto; padding: var(--s3) var(--s4); }
-#doc-head { font-size: 15px; font-weight: 600; margin-bottom: var(--s1); }
+#doc-head { margin-bottom: var(--s2); }
+.doc-title { font-size: 16px; font-weight: 600; margin: 0; }
+.doc-meta { font-size: 12px; color: var(--text-muted); }
 #doc-flags .banner {
   background: var(--critical-bg); border: 1px solid var(--error-line); color: var(--error-text);
   padding: var(--s2); margin: var(--s1) 0; border-radius: var(--radius);

@@ -4,9 +4,12 @@
 const state = { csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false };
 const $ = (id) => document.getElementById(id);
 
+// Em and en dashes from documents or messages are shown as a plain hyphen.
+const plain = (t) => String(t).replace(/[\u2013\u2014]/g, "-");
+
 function el(tag, text, cls) {
   const e = document.createElement(tag);
-  if (text !== undefined && text !== null) e.textContent = String(text);
+  if (text !== undefined && text !== null) e.textContent = plain(text);
   if (cls) e.className = cls;
   return e;
 }
@@ -32,7 +35,7 @@ async function api(path, options = {}) {
 // Labels shown to people; internal names (auto_ok, pdf_text, image+ocr) never appear in the UI.
 const STATUS_LABEL = { critical: "Critical", needs_review: "Review", auto_ok: "OK", confirmed: "Confirmed", corrected: "Corrected" };
 const KIND_LABEL = { pdf_text: "PDF", pdf_scan: "Scan", photo: "Photo" };
-const SENT_LABEL = { text: "masked text sent to the model", "image+ocr": "masked image and OCR text sent to the model" };
+const SENT_LABEL = { text: "Masked text sent to the model", "image+ocr": "Masked image and OCR text sent to the model" };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const sentence = (t) => { const s = String(t || "").trim(); return !s || /[.!?]$/.test(s) ? s : `${s}.`; };
 
@@ -78,7 +81,9 @@ async function openDoc(id, keepSel) {
   $("compare").hidden = true;
   $("viewer").hidden = false;
   for (const li of $("doc-list").children) li.classList.toggle("active", li.dataset.id === id);
-  $("doc-head").textContent = `${doc.source_file} — ${doc.lab_name || "unknown lab"}, collected ${doc.collected_at || "?"} (${KIND_LABEL[doc.kind]}; ${SENT_LABEL[doc.input_sent_to_model] || "nothing sent to the model"})`;
+  const meta = [doc.lab_name || "Unknown lab", doc.collected_at ? `Collected ${doc.collected_at}` : "No collection date",
+    KIND_LABEL[doc.kind], SENT_LABEL[doc.input_sent_to_model] || "Nothing sent to the model"];
+  $("doc-head").replaceChildren(el("h2", doc.source_file, "doc-title"), el("div", meta.join(" · "), "doc-meta"));
   const flags = $("doc-flags");
   flags.replaceChildren();
   for (const f of doc.doc_flags) flags.append(el("div", sentence(f.message), "banner"));
@@ -275,7 +280,7 @@ $("upload").addEventListener("change", async (ev) => {
 function fillSelect(sel) {
   sel.replaceChildren();
   for (const d of state.docs) {
-    const o = el("option", `${d.source_file} — ${d.collected_at || "?"} — ${d.lab_name || "?"}`);
+    const o = el("option", `${d.source_file} · ${d.collected_at || "no date"} · ${d.lab_name || "unknown lab"}`);
     o.value = d.id;
     sel.append(o);
   }
