@@ -258,3 +258,22 @@ and handled, one commit each.
 
 No API spend: the evaluation set and the example results were reprocessed from the cache.
 Tests: 186 passed, 1 skipped (the small test set has no microscopic-text attack).
+
+## Undo and zoom (done)
+
+1. Undo: `U` or the Undo button under the selected row. A confirmed value goes back to the status
+   the checks give it (OK, Review or Critical); a corrected value goes back to the model's
+   extraction (kept at the first correction) and its status; the acknowledgement is cleared. After
+   a bulk confirmation (A, "Confirm all values") the success message offers Undo for 15 s or until
+   the view changes, and undoes the whole batch. Undo appends `unconfirm` / `revert` entries (with
+   the batch id for bulk undo); nothing is removed and `labsheet audit verify` passes. After an
+   undo the before/after export is blocked again if values are pending.
+2. Zoom: buttons and keys `+` / `-` (25% steps, 50% to 400%), `0` fit to panel width, `Z` 250%
+   centred on the selected value; Ctrl + wheel zooms around the cursor; drag pans when zoomed.
+   Value and hidden-text boxes scale with the image. Keys do nothing while an edit field has focus.
+   Page renders for live processing are 2000 px wide (sharp to about 300% for text PDFs); scans
+   and photos are limited by their source resolution (about 1650 and 1450-1750 px). Sample images
+   are up to 1800 px: `data/examples/results` is 911,945 bytes (0.9 MB), all of `data/examples`
+   1.8 MB.
+
+No API spend (reprocessed from the cache). Tests: 200 passed, 1 skipped.
