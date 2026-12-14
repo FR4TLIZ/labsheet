@@ -59,7 +59,7 @@ button, .button {
 }
 .button.disabled { opacity: 0.4; pointer-events: none; }
 main { flex: 1; min-height: 0; display: flex; }
-#sidebar { width: 270px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--surface); }
+#sidebar { width: 248px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--surface); }
 #doc-list { list-style: none; margin: 0; padding: 0; }
 #doc-list li { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line-soft); cursor: pointer; }
 #doc-list li.active { background: var(--active-bg); }
@@ -75,7 +75,7 @@ main { flex: 1; min-height: 0; display: flex; }
 #message.error { color: var(--critical); }
 #viewer, #compare { flex: 1; display: flex; min-width: 0; min-height: 0; }
 #viewer[hidden], #compare[hidden] { display: none; }
-#page-wrap { width: 46%; flex: none; overflow: auto; background: var(--surface-page); padding: var(--s2); }
+#page-wrap { width: 38%; flex: none; overflow: auto; background: var(--surface-page); padding: var(--s2); }
 #page-nav button { margin: 0 var(--s1) var(--s2) 0; }
 #page { position: relative; display: inline-block; width: 100%; }
 #page-img { width: 100%; display: block; box-shadow: var(--page-shadow); }
@@ -114,7 +114,19 @@ td.status .pill { margin-right: 0; }
 /* Selection: the whole row, light blue with a blue bar; no borders around single cells. */
 #values tbody tr.selected { --row-status: var(--focus); background: var(--active-bg); }
 #values tbody tr { cursor: pointer; }
-td.flags { font-size: 12px; color: var(--error-text); }
+/* The review table fits without horizontal scrolling from 1280px: fixed layout, one line per cell. */
+#values { table-layout: fixed; }
+#values col.c-status { width: 80px; }
+#values col.c-printed { width: 88px; }
+#values col.c-unit { width: 84px; }
+#values col.c-canonical { width: 136px; }
+#values col.c-ref { width: 80px; }
+#values td, #values th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#values .param-name, #values .param-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Reasons under the selected row */
+#values tr.reason td { white-space: normal; background: var(--active-bg); border-left: 3px solid var(--focus);
+  padding: 0 var(--s2) var(--s2) var(--s4); font-size: 12px; color: var(--error-text); }
+#values tr.reason ul { margin: 0; padding-left: var(--s4); }
 td input {
   width: 100%; min-width: 0; font: inherit; padding: 0 var(--s1);
   border: 1px solid var(--focus); border-radius: var(--radius); background: var(--surface);

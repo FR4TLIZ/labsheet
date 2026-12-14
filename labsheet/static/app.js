@@ -117,35 +117,71 @@ function renderTable() {
     const tr = el("tr", undefined, m.status);
     tr.dataset.pos = pos;
     const status = el("td", undefined, "status");
-    status.append(el("span", STATUS_LABEL[m.status], `pill ${m.status}`));
+    const label = el("span", STATUS_LABEL[m.status], `pill ${m.status}`);
+    const why = reasonsFor(idx);
+    if (why.length) label.title = plain(why[0]);  // short reason; the full list is shown under the selected row
+    status.append(label);
     tr.append(status);
     const disp = state.doc.display[idx];
     tr.append(paramCell(disp.name, disp.in_dictionary ? disp.raw_name : "not in dictionary"));
-    tr.append(el("td", m.value_raw, "num"));
-    tr.append(el("td", disp.unit || ""));
-    tr.append(el("td", m.value_canonical !== null ? `${num(m.value_canonical, disp.decimals)} ${disp.canonical_unit || ""}` : "", "num"));
-    tr.append(el("td", disp.reference));
-    tr.append(el("td", m.flags.map((f) => f.message).join("; "), "flags"));
+    tr.append(cell(m.value_raw, "num"));
+    tr.append(cell(disp.unit || ""));
+    tr.append(cell(m.value_canonical !== null ? `${num(m.value_canonical, disp.decimals)} ${disp.canonical_unit || ""}` : "", "num"));
+    tr.append(cell(disp.reference));
     tr.addEventListener("click", () => select(pos));
     tbody.append(tr);
   });
 }
 
+// Why a value needs a look, as full sentences.
+function reasonsFor(idx) {
+  const m = state.doc.measurements[idx];
+  return [...state.doc.doc_flags, ...m.flags].map((f) => sentence(f.message));
+}
+
+// A single-line cell; the full text is in the tooltip in case it is cut with an ellipsis.
+function cell(text, cls) {
+  const td = el("td", text, cls);
+  if (text) td.title = plain(text);
+  return td;
+}
+
 // Parameter: canonical English name, with the name from the document (or a note) below in small grey text.
 function paramCell(name, sub) {
   const td = el("td", undefined, "param");
-  td.append(el("div", name, "param-name"));
-  if (sub) td.append(el("div", sub, "param-sub"));
+  const main = el("div", name, "param-name");
+  main.title = plain(name);
+  td.append(main);
+  if (sub) {
+    const s = el("div", sub, "param-sub");
+    s.title = plain(sub);
+    td.append(s);
+  }
   return td;
 }
+
+const rowAt = (pos) => $("values").tBodies[0].querySelector(`tr[data-pos="${pos}"]`);
 
 function select(pos) {
   if (!state.order.length) { $("bbox").style.display = "none"; showPage(1); return; }
   state.sel = Math.max(0, Math.min(pos, state.order.length - 1));
-  const rows = $("values").tBodies[0].rows;
-  for (const r of rows) r.classList.toggle("selected", Number(r.dataset.pos) === state.sel);
-  const row = rows[state.sel];
-  if (row) row.scrollIntoView({ block: "nearest" });
+  const tbody = $("values").tBodies[0];
+  for (const r of tbody.querySelectorAll("tr.reason")) r.remove();
+  for (const r of tbody.rows) r.classList.toggle("selected", Number(r.dataset.pos) === state.sel);
+  const row = rowAt(state.sel);
+  const why = reasonsFor(state.order[state.sel]);
+  if (row && why.length) {
+    const tr = el("tr", undefined, `reason ${row.classList.contains("critical") ? "critical" : ""}`);
+    const td = el("td");
+    td.colSpan = row.cells.length;
+    const list = el("ul");
+    for (const w of why) list.append(el("li", w));
+    td.append(list);
+    tr.append(td);
+    row.after(tr);
+  }
+  if (row) (row.nextElementSibling && row.nextElementSibling.classList.contains("reason")
+    ? row.nextElementSibling : row).scrollIntoView({ block: "nearest" });
   const m = state.doc.measurements[state.order[state.sel]];
   showPage(m.page || 1);
   const box = $("bbox");
@@ -201,7 +237,7 @@ function updateListCounts(doc) {
 }
 
 function startEdit() {
-  const row = $("values").tBodies[0].rows[state.sel];
+  const row = rowAt(state.sel);
   if (!row) return;
   const idx = state.order[state.sel];
   const m = state.doc.measurements[idx];
