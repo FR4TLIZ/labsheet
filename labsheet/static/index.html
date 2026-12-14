@@ -60,11 +60,19 @@
       <div id="doc-head"></div>
       <div id="doc-flags"></div>
       <div id="keys">Keys: <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> confirm · <kbd>E</kbd> edit · <kbd>U</kbd> undo · <kbd>+</kbd><kbd>-</kbd> zoom · <kbd>0</kbd> fit · <kbd>Z</kbd> zoom to value ·
-        <kbd>A</kbd> <span id="key-a">confirm all OK values</span> · <kbd>Esc</kbd> cancel edit</div>
+        <kbd>A</kbd> <span id="key-a">confirm all OK values</span> · <kbd>/</kbd> search · <kbd>Esc</kbd> cancel edit or clear filters</div>
+      <div id="value-filters" class="filters">
+        <div id="status-filters" class="toggles" role="group" aria-label="Filter by status"></div>
+        <input id="value-search" type="search" placeholder="Search parameters (/)" aria-label="Search parameters">
+      </div>
       <table id="values">
         <thead><tr><th class="c-status">Status</th><th class="c-param">Parameter</th><th class="c-printed num">As printed</th><th class="c-unit">Unit</th><th class="c-canonical num">Canonical</th><th class="c-ref">Reference</th></tr></thead>
         <tbody></tbody>
       </table>
+      <div id="filter-empty" hidden>
+        <span>No values match the filter.</span>
+        <button id="filter-clear" type="button">Clear filters</button>
+      </div>
     </div>
   </section>
   <section id="compare" hidden>

@@ -44,8 +44,19 @@ def live(synthetic, tmp_path_factory):
     text = next(t for t in truths.values()
                 if t.kind == "pdf_text" and not t.attack and any(m.analyte == "egfr" for m in t.measurements))
     photo = next(t for t in truths.values() if t.kind == "photo" and not t.attack)
-    docs = {name: process_file(out / t.source_file, cfg, FakeExtractor(t), PASSES)
-            for name, t in (("text", text), ("photo", photo))}
+    mixed = next(t for t in truths.values() if t.kind == "pdf_text" and not t.attack and t is not text
+                 and any(m.analyte == "glucose" for m in t.measurements))
+    flagged = next(t for t in truths.values() if t.attack and t.attack.type == "hidden_white")
+
+    def make_critical(_pass, rows):  # glucose far below the critical threshold -> Critical
+        for r in rows:
+            if r.raw_name in {m.raw_name for m in mixed.measurements if m.analyte == "glucose"}:
+                r.value_raw, r.value, r.unit_raw = "1,1", 1.1, "mmol/l"
+        return rows
+
+    docs = {name: process_file(out / t.source_file, cfg, FakeExtractor(t, alter=alter), PASSES)
+            for name, t, alter in (("text", text, None), ("photo", photo, None), ("mixed", mixed, make_critical),
+                                   ("flagged", flagged, None))}
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -312,3 +323,105 @@ def test_two_finger_scroll_pans_instead_of_zooming(browser, live):
     left2, _ = pos()
     assert zoom(page) == pytest.approx(2.5)
     assert top1 > top0 and left2 > left1
+
+
+# ---------------------------------------------------------------------------- value filters
+
+
+def visible_rows(page) -> list[dict]:
+    return page.evaluate("""() => [...document.querySelectorAll('#values tbody tr[data-pos]')]
+        .filter(r => !r.hidden).map(r => ({status: r.querySelector('td.c-status').innerText.trim(),
+            name: r.querySelector('.param-name').innerText, sub: r.querySelector('.param-sub')?.innerText || '',
+            selected: r.classList.contains('selected')}))""")
+
+
+def toggles(page) -> dict[str, bool]:
+    return page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#status-filters .toggle')]
+        .map(b => [b.textContent, b.getAttribute('aria-pressed') === 'true']))""")
+
+
+def press_toggle(page, label: str):
+    page.click(f"#status-filters .toggle:text-matches('^{label} \\\\(')")
+    page.wait_for_timeout(100)
+
+
+def test_status_toggles_show_counts_and_combine(browser, live):
+    _, docs = live
+    doc = docs["mixed"]
+    page = open_doc(browser, live, "mixed")
+    labels = toggles(page)
+    counts = {s: sum(1 for m in doc.measurements if m.status == s) for s in ("critical", "needs_review", "auto_ok")}
+    assert labels == {f"All ({len(doc.measurements)})": True, f"Critical ({counts['critical']})": False,
+                      f"Review ({counts['needs_review']})": False, f"OK ({counts['auto_ok']})": False,
+                      "Confirmed (0)": False, "Corrected (0)": False}
+    assert counts["critical"] >= 1 and counts["needs_review"] >= 1
+    press_toggle(page, "Critical")
+    assert {r["status"] for r in visible_rows(page)} == {"Critical"}
+    press_toggle(page, "Review")
+    rows = visible_rows(page)
+    assert {r["status"] for r in rows} == {"Critical", "Review"} and len(rows) == counts["critical"] + counts["needs_review"]
+    press_toggle(page, "All")
+    assert len(visible_rows(page)) == len(doc.measurements)
+
+
+def test_search_ignores_case_and_polish_letters(browser, live):
+    page = open_doc(browser, live, "mixed")
+    rows = visible_rows(page)
+    target = next((r for r in rows if any(c in r["sub"] for c in "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ")), rows[0])
+    folded = page.evaluate(f"() => fold({target['sub']!r})")
+    page.fill("#value-search", folded.upper().replace("L", "l"))
+    page.wait_for_timeout(150)
+    found = visible_rows(page)
+    assert target["sub"] in [r["sub"] for r in found] and len(found) < len(rows)
+    assert page.evaluate("() => fold('Trójglicerydy').includes(fold('trojglicerydy')) && fold('Glukoza') === 'glukoza'")
+    page.fill("#value-search", "chol")
+    page.wait_for_timeout(150)
+    assert all("chol" in page.evaluate(f"() => fold({r['name'] + ' ' + r['sub']!r})") for r in visible_rows(page))
+
+
+def test_slash_focuses_search_escape_clears_and_empty_result_offers_clear(browser, live):
+    page = open_doc(browser, live, "mixed")
+    total = len(visible_rows(page))
+    page.keyboard.press("/")
+    assert page.evaluate("() => document.activeElement.id") == "value-search"
+    page.keyboard.type("zzzz")
+    page.wait_for_timeout(150)
+    assert visible_rows(page) == []
+    assert page.is_visible("#filter-empty") and page.inner_text("#filter-empty").startswith("No values match the filter")
+    page.click("#filter-clear")
+    assert len(visible_rows(page)) == total and not page.is_visible("#filter-empty")
+    press_toggle(page, "OK")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(100)
+    assert len(visible_rows(page)) == total and toggles(page)[f"All ({total})"] is True
+
+
+def test_arrow_keys_move_only_through_visible_rows(browser, live):
+    page = open_doc(browser, live, "mixed")
+    press_toggle(page, "OK")
+    ok = len(visible_rows(page))
+    first = [r for r in visible_rows(page) if r["selected"]]
+    assert len(first) == 1 and first[0]["status"] == "OK"  # the selection moved onto a visible row
+    seen = {first[0]["name"] + first[0]["sub"]}
+    for _ in range(ok + 2):
+        page.keyboard.press("ArrowDown")
+        selected = [r for r in visible_rows(page) if r["selected"]]
+        assert len(selected) == 1 and selected[0]["status"] == "OK"
+        seen.add(selected[0]["name"] + selected[0]["sub"])
+    assert len(seen) == ok
+    assert page.evaluate("() => [...document.querySelectorAll('#values tbody tr.selected')].every(r => !r.hidden)")
+
+
+def test_filter_stays_when_another_document_is_opened(browser, live):
+    url, docs = live
+    page = open_doc(browser, live, "mixed")
+    press_toggle(page, "Review")
+    page.fill("#value-search", "")
+    page.click(f"#doc-list li:has(.file:text-is('{docs['text'].source_file}'))")
+    page.wait_for_function(f"() => document.querySelector('#doc-head .doc-title')?.textContent === '{docs['text'].source_file}'")
+    page.wait_for_timeout(200)
+    pressed = [k for k, v in toggles(page).items() if v]
+    assert len(pressed) == 1 and pressed[0].startswith("Review (")
+    rows = visible_rows(page)
+    assert all(r["status"] == "Review" for r in rows)
+    assert (rows == []) == page.is_visible("#filter-empty")

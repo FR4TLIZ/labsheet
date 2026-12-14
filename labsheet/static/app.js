@@ -2,7 +2,9 @@
 // Review UI. Every string from documents or the model is inserted with textContent, never innerHTML.
 
 // ack: the reviewer ticked "I have checked this document against the original" (flagged documents only).
-const state = { csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false, ack: false, zoom: 1 };
+const state = { csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false, ack: false, zoom: 1,
+  // The value filter stays when another document is opened, to go through e.g. only Review values.
+  filter: { statuses: new Set(), query: "" } };
 const $ = (id) => document.getElementById(id);
 
 // Em and en dashes from documents or messages are shown as a plain hyphen.
@@ -58,6 +60,8 @@ const STATUS_LABEL = { critical: "Critical", needs_review: "Review", auto_ok: "O
 const KIND_LABEL = { pdf_text: "PDF", pdf_scan: "Scan", photo: "Photo" };
 const SENT_LABEL = { text: "Masked text sent to the model", "image+ocr": "Masked image and OCR text sent to the model" };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// Case- and accent-insensitive matching: "trojglicerydy" finds "Trójglicerydy".
+const fold = (t) => String(t || "").toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const sentence = (t) => { const s = String(t || "").trim(); return !s || /[.!?]$/.test(s) ? s : `${s}.`; };
 
 // Computed values: fixed decimals from the analyte dictionary (served with each value), dot separator.
@@ -209,6 +213,72 @@ function showPage(n) {
   renderHiddenBoxes();
 }
 
+// ---------------------------------------------------------------- value filter
+
+const FILTER_STATUSES = ["critical", "needs_review", "auto_ok", "confirmed", "corrected"];
+const filterActive = () => state.filter.statuses.size > 0 || state.filter.query.trim() !== "";
+
+function matches(idx) {
+  const m = state.doc.measurements[idx];
+  const f = state.filter;
+  if (f.statuses.size && !f.statuses.has(m.status)) return false;
+  const q = fold(f.query.trim());
+  if (!q) return true;
+  const disp = state.doc.display[idx];
+  return fold(disp.name).includes(q) || fold(disp.raw_name).includes(q);
+}
+
+const visiblePositions = () => state.order.map((idx, pos) => (matches(idx) ? pos : -1)).filter((p) => p >= 0);
+
+function renderFilters() {
+  const box = $("status-filters");
+  box.replaceChildren();
+  const counts = {};
+  for (const m of state.doc.measurements) counts[m.status] = (counts[m.status] || 0) + 1;
+  const toggle = (label, pressed, onClick) => {
+    const b = el("button", label, "toggle");
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(pressed));
+    b.addEventListener("click", onClick);
+    box.append(b);
+  };
+  toggle(`All (${state.doc.measurements.length})`, state.filter.statuses.size === 0, () => {
+    state.filter.statuses.clear();
+    applyFilter();
+  });
+  for (const s of FILTER_STATUSES) {
+    toggle(`${STATUS_LABEL[s]} (${counts[s] || 0})`, state.filter.statuses.has(s), () => {
+      if (state.filter.statuses.has(s)) state.filter.statuses.delete(s);
+      else state.filter.statuses.add(s);
+      applyFilter();
+    });
+  }
+  const search = $("value-search");
+  if (search.value !== state.filter.query) search.value = state.filter.query;
+}
+
+function applyFilter() {
+  applyFilterRows();
+  select(state.sel);
+}
+
+function clearFilters() {
+  state.filter.statuses.clear();
+  state.filter.query = "";
+  $("value-search").value = "";
+  applyFilter();
+}
+
+$("value-search").addEventListener("input", (ev) => {
+  state.filter.query = ev.target.value;
+  applyFilter();
+});
+$("value-search").addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") { ev.preventDefault(); clearFilters(); ev.target.blur(); }
+  else if (ev.key === "Enter" || ev.key === "ArrowDown") { ev.preventDefault(); ev.target.blur(); }
+});
+$("filter-clear").addEventListener("click", clearFilters);
+
 function renderTable() {
   const tbody = $("values").tBodies[0];
   tbody.replaceChildren();
@@ -231,6 +301,16 @@ function renderTable() {
     tr.addEventListener("click", () => select(pos));
     tbody.append(tr);
   });
+  applyFilterRows();
+}
+
+// Hide rows that the filter excludes (without re-selecting; select() is called by the caller).
+function applyFilterRows() {
+  for (const r of $("values").tBodies[0].querySelectorAll("tr[data-pos]")) {
+    r.hidden = !matches(state.order[Number(r.dataset.pos)]);
+  }
+  renderFilters();
+  $("filter-empty").hidden = visiblePositions().length > 0;
 }
 
 // Why a value needs a look, as full sentences.
@@ -266,11 +346,18 @@ function paramCell(name, sub) {
 
 const rowAt = (pos) => $("values").tBodies[0].querySelector(`tr[data-pos="${pos}"]`);
 
+// Select the visible row at `pos`, or the next visible one after it (or the last visible one).
 function select(pos) {
-  if (!state.order.length) { $("bbox").style.display = "none"; showPage(1); return; }
-  state.sel = Math.max(0, Math.min(pos, state.order.length - 1));
   const tbody = $("values").tBodies[0];
   for (const r of tbody.querySelectorAll("tr.reason")) r.remove();
+  const visible = visiblePositions();
+  if (!visible.length) {
+    for (const r of tbody.rows) r.classList.remove("selected");
+    $("bbox").style.display = "none";
+    showPage(state.page || 1);
+    return;
+  }
+  state.sel = visible.find((p) => p >= pos) ?? visible[visible.length - 1];
   for (const r of tbody.rows) r.classList.toggle("selected", Number(r.dataset.pos) === state.sel);
   const row = rowAt(state.sel);
   const why = reasonsFor(state.order[state.sel]);
@@ -428,12 +515,23 @@ function startEdit() {
   }
 }
 
+// Arrow keys move between visible rows only.
+function move(delta) {
+  const visible = visiblePositions();
+  if (!visible.length) return;
+  const i = visible.indexOf(state.sel);
+  const next = i < 0 ? 0 : Math.max(0, Math.min(visible.length - 1, i + delta));
+  select(visible[next]);
+}
+
 document.addEventListener("keydown", async (ev) => {
   if (state.editing || !state.doc || $("viewer").hidden) return;
   if (ev.target && ["INPUT", "SELECT", "TEXTAREA"].includes(ev.target.tagName) && ev.target.type !== "checkbox") return;
   try {
-    if (ev.key === "ArrowDown") { ev.preventDefault(); select(state.sel + 1); }
-    else if (ev.key === "ArrowUp") { ev.preventDefault(); select(state.sel - 1); }
+    if (ev.key === "ArrowDown") { ev.preventDefault(); move(1); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); move(-1); }
+    else if (ev.key === "/") { ev.preventDefault(); $("value-search").focus(); $("value-search").select(); }
+    else if (ev.key === "Escape") { ev.preventDefault(); clearFilters(); }
     else if (ev.key === "Enter") { ev.preventDefault(); await confirmSelected(); }
     else if (ev.key === "e" || ev.key === "E") { ev.preventDefault(); startEdit(); }
     else if (ev.key === "u" || ev.key === "U") { ev.preventDefault(); await undoSelected(); }

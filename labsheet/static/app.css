@@ -153,6 +153,19 @@ td.status .pill { margin-right: 0; }
 /* Selection: the whole row, light blue with a blue bar; no borders around single cells. */
 #values tbody tr.selected { --row-status: var(--focus); background: var(--active-bg); }
 #values tbody tr { cursor: pointer; }
+/* Filters above the review table and the document list */
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s2) 0; }
+.toggles { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.toggle { font-size: 12px; padding: 0 var(--s2); line-height: 22px; }
+.toggle[aria-pressed="true"] { background: var(--active-bg); border-color: var(--focus); color: var(--text); font-weight: 600; }
+.filters input[type="search"] {
+  font: inherit; font-size: 12px; padding: var(--s1) var(--s2); border: 1px solid var(--line-strong);
+  border-radius: var(--radius); min-width: 160px; flex: 1 1 160px;
+}
+#filter-empty { display: flex; align-items: center; gap: var(--s3); padding: var(--s3); color: var(--text-muted);
+  background: var(--surface); border: 1px solid var(--line); border-top: 0; }
+#filter-empty[hidden] { display: none; }
+
 /* Review table: fixed layout, column widths on the header cells. Parameter is never dropped: when
    the panel gets narrow, Reference goes first, then Unit (the unit stays next to the Canonical
    value). Widths are of the panel content (without its 16px padding). The minimum width keeps room for the parameter name even in a very narrow panel. */
