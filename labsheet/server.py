@@ -30,7 +30,8 @@ from labsheet.signals import STATUS_ORDER, computed_status
 STATIC = Path(__file__).resolve().parent / "static"
 # Extraction results of the synthetic documents in data/examples, so the demo works without API calls.
 SAMPLES = Path(__file__).resolve().parent.parent / "data" / "examples" / "results"
-# The extra document of the guided tour (two pages, a Critical value), see scripts/build_tour_sample.py.
+# One more synthetic report, with two pages and a Critical value (scripts/build_tour_sample.py); it is
+# loaded with the samples and used by the guided tour.
 TOUR_SAMPLES = Path(__file__).resolve().parent.parent / "data" / "examples" / "tour" / "results"
 TOUR_ID = re.compile(r"^[0-9a-f]{16}$")
 
@@ -412,7 +413,7 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
         """Copy the stored sample results into the work directory (no parsing, no model calls)."""
         if in_tour():
             raise HTTPException(409, "Sample documents are already loaded in the tour.")
-        return {"loaded": copy_results(SAMPLES, work)}
+        return {"loaded": copy_results(SAMPLES, work) + copy_results(TOUR_SAMPLES, work)}
 
     @app.post("/api/tour/start")
     def tour_start():

@@ -162,8 +162,9 @@ def test_load_samples_without_model_calls(cfg, tmp_path):
     assert client.get("/api/documents").json() == []
     assert client.post("/api/samples").status_code == 403  # CSRF
     loaded = client.post("/api/samples", headers={"X-CSRF-Token": token}).json()["loaded"]
-    assert len(loaded) == 6
-    assert len(client.get("/api/documents").json()) == 6
+    assert len(loaded) == 7  # six samples and the two-page report with a Critical value
+    assert len(client.get("/api/documents").json()) == 7
+    assert any(d["counts"].get("critical") for d in client.get("/api/documents").json())
     assert client.post("/api/samples", headers={"X-CSRF-Token": token}).json()["loaded"] == []
     detail = client.get(f"/api/documents/{loaded[0]}").json()
     assert client.get(f"/api/documents/{loaded[0]}/pages/1").status_code == 200
