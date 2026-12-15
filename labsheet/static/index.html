@@ -67,11 +67,26 @@
     </div>
     <div class="splitter" id="split-page" role="separator" aria-orientation="vertical" title="Drag to resize"></div>
     <div id="panel">
-      <div id="doc-head"></div>
+      <div id="panel-head">
+        <div id="doc-head"></div>
+        <div id="head-tools">
+          <button id="shortcuts-toggle" type="button" aria-expanded="false" aria-controls="keys">Shortcuts</button>
+          <button id="reset-layout" type="button">Reset layout</button>
+          <div id="keys" role="dialog" aria-label="Keyboard shortcuts" hidden>
+            <ul>
+              <li><kbd>↑</kbd><kbd>↓</kbd> move between values</li>
+              <li><kbd>Enter</kbd> confirm</li>
+              <li><kbd>E</kbd> edit</li>
+              <li><kbd>U</kbd> undo</li>
+              <li><kbd>A</kbd> <span id="key-a">confirm visible OK values</span></li>
+              <li><kbd>/</kbd> search</li>
+              <li><kbd>Esc</kbd> cancel edit or clear filters</li>
+              <li><kbd>+</kbd><kbd>-</kbd> zoom, <kbd>0</kbd> fit, <kbd>Z</kbd> zoom to value</li>
+            </ul>
+          </div>
+        </div>
+      </div>
       <div id="doc-flags"></div>
-      <div id="keys">Keys: <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> confirm · <kbd>E</kbd> edit · <kbd>U</kbd> undo · <kbd>+</kbd><kbd>-</kbd> zoom · <kbd>0</kbd> fit · <kbd>Z</kbd> zoom to value ·
-        <kbd>A</kbd> <span id="key-a">confirm visible OK values</span> · <kbd>/</kbd> search · <kbd>Esc</kbd> cancel edit or clear filters
-        <button id="reset-layout" type="button">Reset layout</button></div>
       <div id="value-filters" class="filters">
         <div id="status-filters" class="toggles" role="group" aria-label="Filter by status"></div>
         <input id="value-search" type="search" placeholder="Search parameters (/)" aria-label="Search parameters">

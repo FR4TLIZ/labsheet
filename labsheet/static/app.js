@@ -59,7 +59,7 @@ async function api(path, options = {}) {
 // Labels shown to people; internal names (auto_ok, pdf_text, image+ocr) never appear in the UI.
 const STATUS_LABEL = { critical: "Critical", needs_review: "Review", auto_ok: "OK", confirmed: "Confirmed", corrected: "Corrected" };
 const KIND_LABEL = { pdf_text: "PDF", pdf_scan: "Scan", photo: "Photo" };
-const SENT_LABEL = { text: "Masked text sent to the model", "image+ocr": "Masked image and OCR text sent to the model" };
+const SENT_LABEL = { text: "Sent to model: masked text", "image+ocr": "Sent to model: masked image + OCR" };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // Case- and accent-insensitive matching: "trojglicerydy" finds "Trójglicerydy".
 const fold = (t) => String(t || "").toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -174,8 +174,16 @@ async function openDoc(id, keepSel) {
   $("viewer").hidden = false;
   for (const li of $("doc-list").children) li.classList.toggle("active", li.dataset.id === id);
   const meta = [doc.lab_name || "Unknown lab", doc.collected_at ? `Collected ${doc.collected_at}` : "No collection date",
-    KIND_LABEL[doc.kind], SENT_LABEL[doc.input_sent_to_model] || "Nothing sent to the model"];
-  $("doc-head").replaceChildren(el("h2", doc.source_file, "doc-title"), el("div", meta.join(" · "), "doc-meta"));
+    KIND_LABEL[doc.kind], SENT_LABEL[doc.input_sent_to_model] || "Nothing sent to model"];
+  // One line of metadata; when it does not fit, the laboratory name is shortened with an ellipsis.
+  const metaLine = el("div", undefined, "doc-meta");
+  meta.forEach((part, i) => {
+    if (i) metaLine.append(el("span", " · ", "meta-sep"));
+    const span = el("span", part, i === 0 ? "meta-lab" : "meta-part");
+    span.title = plain(part);
+    metaLine.append(span);
+  });
+  $("doc-head").replaceChildren(el("h2", doc.source_file, "doc-title"), metaLine);
   state.ack = false;
   setZoom(1);
   // The legend describes the key, not the button state; only the kind of document changes it.
@@ -647,6 +655,18 @@ function startPanelDrag(ev, which) {
   window.addEventListener("mouseup", onUp);
 }
 
+// Shortcuts: a small list under the button instead of a legend line above the table.
+function toggleShortcuts(open) {
+  const keys = $("keys");
+  const show = open === undefined ? keys.hidden : open;
+  keys.hidden = !show;
+  $("shortcuts-toggle").setAttribute("aria-expanded", String(show));
+}
+$("shortcuts-toggle").addEventListener("click", (ev) => { ev.stopPropagation(); toggleShortcuts(); });
+document.addEventListener("click", (ev) => {
+  if (!$("keys").hidden && !ev.target.closest("#keys")) toggleShortcuts(false);
+});
+
 $("split-sidebar").addEventListener("mousedown", (ev) => startPanelDrag(ev, "sidebar"));
 $("split-page").addEventListener("mousedown", (ev) => startPanelDrag(ev, "page"));
 $("reset-layout").addEventListener("click", () => {
@@ -893,7 +913,11 @@ document.addEventListener("keydown", async (ev) => {
     if (ev.key === "ArrowDown") { ev.preventDefault(); move(1); }
     else if (ev.key === "ArrowUp") { ev.preventDefault(); move(-1); }
     else if (ev.key === "/") { ev.preventDefault(); $("value-search").focus(); $("value-search").select(); }
-    else if (ev.key === "Escape") { ev.preventDefault(); clearFilters(); }
+    else if (ev.key === "Escape") {
+      ev.preventDefault();
+      if (!$("keys").hidden) toggleShortcuts(false);
+      else clearFilters();
+    }
     else if (ev.key === "Enter") { ev.preventDefault(); await confirmSelected(); }
     else if (ev.key === "e" || ev.key === "E") { ev.preventDefault(); startEdit(); }
     else if (ev.key === "u" || ev.key === "U") { ev.preventDefault(); await undoSelected(); }

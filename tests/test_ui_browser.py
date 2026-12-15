@@ -835,3 +835,36 @@ def test_shortcut_legend_is_fixed_and_bulk_button_says_all_reviewed(browser, liv
             const d = await api('/api/documents/{doc.id}');
             for (const [i, m] of d.measurements.entries()) if (m.status === 'confirmed')
                 await api(`/api/documents/{doc.id}/measurements/${{i}}/undo`, {{method: 'POST'}}); }}""")
+
+
+# ---------------------------------------------------------------------------- document header and shortcuts
+
+
+@pytest.mark.parametrize("width, zoom_level", [(960, 1.0), (1280, 1.25), (1440, 1.0)])
+def test_document_metadata_is_one_line_with_the_lab_shortened(browser, live, width, zoom_level):
+    _, docs = live
+    page = open_doc(browser, live, "mixed", width=width, zoom=zoom_level)
+    meta = page.evaluate("""() => { const m = document.querySelector('.doc-meta'), lab = m.querySelector('.meta-lab');
+        const r = document.createRange(); r.selectNodeContents(m);
+        const tops = [...r.getClientRects()].map(x => x.top);
+        return {lines: Math.max(...tops) - Math.min(...tops) < 4 ? 1 : 2,
+                overflow: m.scrollWidth - m.clientWidth, labCut: lab.scrollWidth > lab.clientWidth,
+                labTitle: lab.title, labEllipsis: getComputedStyle(lab).textOverflow,
+                parts: [...m.querySelectorAll('.meta-part')].map(p => p.scrollWidth <= p.clientWidth + 1)}; }""")
+    assert meta["lines"] == 1 and meta["overflow"] <= 1, meta
+    assert meta["labTitle"] == docs["mixed"].lab_name and meta["labEllipsis"] == "ellipsis"
+    assert all(meta["parts"])  # date, type and what was sent are never cut
+
+
+def test_shortcuts_are_under_a_button(browser, live):
+    page = open_doc(browser, live, "mixed")
+    assert page.is_hidden("#keys")
+    page.click("#shortcuts-toggle")
+    assert page.is_visible("#keys") and "Enter" in page.inner_text("#keys")
+    assert page.get_attribute("#shortcuts-toggle", "aria-expanded") == "true"
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#keys")
+    page.click("#shortcuts-toggle")
+    page.mouse.click(5, 300)  # a click elsewhere closes it
+    assert page.is_hidden("#keys")
+    assert page.is_visible("#reset-layout")
