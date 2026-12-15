@@ -1085,3 +1085,10 @@ def test_narrow_window_folds_the_list_and_keeps_the_table_usable(browser, live, 
 def test_wide_window_shows_the_list_without_the_toggle(browser, live):
     page = open_doc(browser, live, "text", width=1440)
     assert page.is_visible("#sidebar") and page.is_hidden("#list-toggle")
+
+
+def test_canonical_is_the_last_column_to_narrow(browser, live):
+    page = open_doc(browser, live, "text", width=960, zoom=1.25)
+    printed = width_of(page, "#values th.c-printed")
+    lines = [v["lines"] for v in canonical_layout(page)]
+    assert max(lines) == 1 or printed <= 48 + 1  # Canonical wraps only once As printed is at its minimum

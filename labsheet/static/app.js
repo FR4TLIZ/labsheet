@@ -559,7 +559,9 @@ function applyColumns(remeasure = true) {
   const shown = RESIZABLE.filter((k) => !(k === "c-ref" && hideRef) && !(k === "c-unit" && hideUnit));
   const widths = Object.fromEntries(shown.map((k) => [k, colWidth(k)]));
   let deficit = ACTIONS_W + Object.values(widths).reduce((a, b) => a + b, 0) + PARAM_ROOM - available;
-  for (const k of [...shown].sort((a, b) => widths[b] - widths[a])) {
+  // Narrow the other columns before Canonical, so Canonical is the last to wrap.
+  const order = [...shown].sort((a, b) => (a === "c-canonical") - (b === "c-canonical") || widths[b] - widths[a]);
+  for (const k of order) {
     if (deficit <= 0) break;
     const shrink = Math.min(deficit, widths[k] - colMin(k));
     if (shrink > 0) { widths[k] -= shrink; deficit -= shrink; }
