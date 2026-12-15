@@ -211,7 +211,7 @@ def test_preview_toolbar_is_one_line(browser, live, width):
         .filter(e => e.offsetParent !== null).map(e => { const r = e.getBoundingClientRect();
         return {text: e.textContent, mid: (r.top + r.bottom) / 2, h: r.height}; })""")
     labels = [i["text"] for i in items]
-    assert labels[-5:] == ["−", "100%", "+", "Fit", "Zoom to value"]
+    assert labels[-6:] == ["−", "100%", "+", "Fit", "Zoom to value", "Full screen"]
     assert max(i["mid"] for i in items) - min(i["mid"] for i in items) < 2
     assert max(i["h"] for i in items) < 26  # nothing wraps to a second line
 
@@ -961,3 +961,64 @@ def test_unit_breaks_only_after_a_slash_when_it_does_not_fit(browser, live):
     for u in units:
         if u["lines"] > 1:
             assert "/" in u["text"], u
+
+
+# ---------------------------------------------------------------------------- full-screen preview
+
+
+def fs_rect(page) -> dict:
+    return page.evaluate("() => { const r = document.getElementById('page-wrap').getBoundingClientRect();"
+                         " return {x: r.x, y: r.y, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight}; }")
+
+
+def test_full_screen_preview_opens_and_closes(browser, live):
+    page = open_doc(browser, live, "text", width=1280)
+    page.keyboard.press("f")
+    r = fs_rect(page)
+    assert (r["x"], r["y"], r["w"], r["h"]) == (0, 0, r["vw"], r["vh"])
+    assert page.is_visible("#fs-bar") and page.inner_text("#fullscreen") == "Exit full screen"
+    page.keyboard.press("Escape")
+    assert fs_rect(page)["w"] < 1280 and not page.is_visible("#fs-bar")
+    page.click("#fullscreen")
+    assert fs_rect(page)["w"] == 1280
+    page.click("#fullscreen")
+    assert fs_rect(page)["w"] < 1280
+
+
+def test_full_screen_keeps_zoom_pan_box_and_arrows(browser, live):
+    page = open_doc(browser, live, "text", width=1280)
+    page.keyboard.press("f")
+    bar = page.inner_text("#fs-bar")
+    assert page.is_visible("#bbox")
+    x, y = scroll_centre(page)
+    page.mouse.move(x, y)
+    page.mouse.wheel(0, -300)
+    page.wait_for_timeout(200)
+    assert zoom(page) > 1.2
+    left0 = page.evaluate("() => document.getElementById('page-scroll').scrollLeft")
+    page.mouse.down()
+    page.mouse.move(x - 100, y, steps=5)
+    page.mouse.up()
+    assert page.evaluate("() => document.getElementById('page-scroll').scrollLeft") > left0
+    box0 = page.locator("#bbox").bounding_box()
+    page.keyboard.press("ArrowDown")
+    page.wait_for_timeout(900)
+    assert page.inner_text("#fs-bar") != bar
+    assert page.locator("#bbox").bounding_box() != box0
+    selected = page.locator("#values tbody tr.selected .param-name").inner_text()
+    status = page.locator("#values tbody tr.selected td.c-status").inner_text().strip()
+    text = page.inner_text("#fs-bar")
+    assert selected in text and status in text
+
+
+@pytest.mark.parametrize("where", ["search", "edit"])
+def test_f_does_nothing_while_typing(browser, live, where):
+    page = open_doc(browser, live, "text", width=1280)
+    if where == "search":
+        page.keyboard.press("/")
+    else:
+        page.keyboard.press("e")
+        page.wait_for_selector("#values td input")
+    page.keyboard.press("f")
+    assert fs_rect(page)["w"] < 1280
+    page.keyboard.press("Escape")

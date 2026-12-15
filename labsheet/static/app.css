@@ -114,6 +114,16 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 #page-tools button { flex: none; padding: 0 var(--s2); font-size: 12px; line-height: 20px; }
 #page-nav { display: flex; gap: var(--s1); }
 #zoom-level { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; font-size: 12px; }
+/* Full-screen preview: the page panel covers the window */
+#page-wrap.fullscreen { position: fixed; inset: 0; z-index: 50; width: auto !important; }
+#fs-bar { display: none; }
+#page-wrap.fullscreen #fs-bar {
+  flex: none; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s4);
+  background: var(--header-bg); color: var(--header-text); white-space: nowrap; overflow: hidden;
+}
+#fs-bar .fs-name { font-weight: 600; }
+#fs-bar .fs-value { font-variant-numeric: tabular-nums; }
+#fs-bar .fs-hint { margin-left: auto; opacity: 0.75; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 #page-scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--s2); }
 #page-scroll { cursor: grab; }
 #page-scroll.dragging { cursor: grabbing; user-select: none; }

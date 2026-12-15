@@ -185,6 +185,7 @@ async function openDoc(id, keepSel) {
   });
   $("doc-head").replaceChildren(el("h2", doc.source_file, "doc-title"), metaLine);
   state.ack = false;
+  toggleFullscreen(false);
   setZoom(1);
   // The legend describes the key, not the button state; only the kind of document changes it.
   $("key-a").textContent = doc.warning ? "confirm visible values (after the check above)" : "confirm visible OK values";
@@ -769,6 +770,7 @@ function select(pos) {
     ? row.nextElementSibling : row).scrollIntoView({ block: "nearest" });
   const m = state.doc.measurements[state.order[state.sel]];
   showPage(m.page || 1);
+  updateFsBar();
   const box = $("bbox");
   if (m.bbox) {
     const [x0, y0, x1, y1] = m.bbox;
@@ -930,9 +932,11 @@ document.addEventListener("keydown", async (ev) => {
     else if (ev.key === "/") { ev.preventDefault(); $("value-search").focus(); $("value-search").select(); }
     else if (ev.key === "Escape") {
       ev.preventDefault();
-      if (!$("keys").hidden) toggleShortcuts(false);
+      if (isFullscreen()) toggleFullscreen(false);
+      else if (!$("keys").hidden) toggleShortcuts(false);
       else clearFilters();
     }
+    else if (ev.key === "f" || ev.key === "F") { ev.preventDefault(); toggleFullscreen(); }
     else if (ev.key === "Enter") { ev.preventDefault(); await confirmSelected(); }
     else if (ev.key === "e" || ev.key === "E") { ev.preventDefault(); startEdit(); }
     else if (ev.key === "u" || ev.key === "U") { ev.preventDefault(); await undoSelected(); }
@@ -1053,6 +1057,41 @@ $("page-scroll").addEventListener("dblclick", (ev) => {
     scroller.classList.remove("dragging");
   });
 })();
+
+// ---------------------------------------------------------------- full-screen preview
+// The page preview covers the whole window; zoom, pan, the value box and the arrow keys keep
+// working, and a bar on top names the selected value.
+
+function toggleFullscreen(on) {
+  const wrap = $("page-wrap");
+  const show = on === undefined ? !wrap.classList.contains("fullscreen") : on;
+  if (show === wrap.classList.contains("fullscreen")) return;
+  wrap.classList.toggle("fullscreen", show);
+  $("fullscreen").textContent = show ? "Exit full screen" : "Full screen";
+  $("fullscreen").setAttribute("aria-pressed", String(show));
+  updateFsBar();
+  const m = state.doc && state.doc.measurements[state.order[state.sel]];
+  if (m && m.bbox && state.zoom > 1) centerOn((m.bbox[0] + m.bbox[2]) / 2, (m.bbox[1] + m.bbox[3]) / 2);
+}
+
+const isFullscreen = () => $("page-wrap").classList.contains("fullscreen");
+
+function updateFsBar() {
+  const bar = $("fs-bar");
+  bar.replaceChildren();
+  if (!state.doc || !isFullscreen()) return;
+  const idx = state.order[state.sel];
+  const m = idx === undefined ? null : state.doc.measurements[idx];
+  if (!m || !visiblePositions().includes(state.sel)) { bar.append(el("span", "No value selected.", "fs-name")); return; }
+  const disp = state.doc.display[idx];
+  bar.append(el("span", STATUS_LABEL[m.status], `pill ${m.status}`));
+  bar.append(el("span", disp.name, "fs-name"));
+  const canonical = m.value_canonical !== null ? ` (${num(m.value_canonical, disp.decimals)}\u00a0${disp.canonical_unit || ""})` : "";
+  bar.append(el("span", `${m.value_raw}${m.unit_raw ? `\u00a0${disp.unit}` : ""}${canonical}`, "fs-value"));
+  bar.append(el("span", `${state.doc.source_file} · use ↑ ↓ for other values, Esc to go back`, "fs-hint"));
+}
+
+$("fullscreen").addEventListener("click", () => toggleFullscreen());
 
 // ---------------------------------------------------------------- upload
 
