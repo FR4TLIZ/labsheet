@@ -461,7 +461,7 @@ def test_bulk_confirm_counts_and_confirms_only_visible_rows(browser, live):
     assert n >= 1 and n < ok_total
     label = f"Confirm {n} visible OK value" + ("" if n == 1 else "s")
     assert page.inner_text("#bulk-confirm") == label
-    assert page.inner_text("#key-a") == "c" + label[1:]  # "confirm 3 visible OK values"
+    assert page.inner_text("#key-a") == "confirm visible OK values"  # the legend does not follow the button
     page.locator("body").click(position={"x": 5, "y": 5})  # leave the search field, then use the shortcut
     page.keyboard.press("a")
     page.wait_for_selector("#message-action:not([hidden])")
@@ -480,8 +480,7 @@ def test_critical_values_are_not_bulk_confirmed(browser, live):
     page = open_doc(browser, live, "mixed")
     page.keyboard.press("Escape")
     press_toggle(page, "Critical")
-    assert page.inner_text("#bulk-confirm") == "No visible OK values to confirm"
-    assert page.is_disabled("#bulk-confirm")
+    assert page.is_hidden("#bulk-confirm")  # nothing to confirm in bulk in this view
     page.keyboard.press("a")
     page.wait_for_timeout(200)
     assert page.inner_text("#message-text").startswith("Critical values are confirmed one by one")
@@ -802,3 +801,37 @@ def test_table_still_fills_the_panel_after_resizing(browser, live):
     drag(page, "#split-page", -80)
     gap = table_gap(page)
     assert abs(gap["right"]) <= 1 and gap["rowsRight"] <= 1, gap
+
+
+# ---------------------------------------------------------------------------- stable legend, bulk button states
+
+
+def test_shortcut_legend_is_fixed_and_bulk_button_says_all_reviewed(browser, live):
+    _, docs = live
+    doc = docs["text"]
+    page = open_doc(browser, live, "text")
+    page.keyboard.press("Escape")
+    legend = page.inner_text("#key-a")
+    assert legend == "confirm visible OK values"
+    page.fill("#value-search", "zzzz")
+    page.wait_for_timeout(100)
+    assert page.inner_text("#key-a") == legend and page.is_hidden("#bulk-confirm")
+    page.keyboard.press("Escape")
+    batch = page.evaluate(f"""async () => {{
+        const d = await api('/api/documents/{doc.id}');
+        for (const [i, m] of d.measurements.entries()) if (!['auto_ok', 'confirmed'].includes(m.status))
+            await api(`/api/documents/{doc.id}/measurements/${{i}}/confirm`, {{method: 'POST'}});
+        const r = await api('/api/documents/{doc.id}/confirm-auto-ok', {{method: 'POST'}});
+        await openDoc('{doc.id}'); return r.batch; }}""")
+    page.wait_for_timeout(300)
+    try:
+        assert page.inner_text("#bulk-confirm") == "All values reviewed"
+        assert page.is_visible("#bulk-confirm") and page.is_disabled("#bulk-confirm")
+        assert page.inner_text("#key-a") == legend
+    finally:
+        page.evaluate(f"""async () => {{
+            await api('/api/documents/{doc.id}/undo-bulk', {{method: 'POST', headers: {{'Content-Type': 'application/json'}},
+                body: JSON.stringify({{batch: '{batch}'}})}});
+            const d = await api('/api/documents/{doc.id}');
+            for (const [i, m] of d.measurements.entries()) if (m.status === 'confirmed')
+                await api(`/api/documents/{doc.id}/measurements/${{i}}/undo`, {{method: 'POST'}}); }}""")

@@ -178,6 +178,8 @@ async function openDoc(id, keepSel) {
   $("doc-head").replaceChildren(el("h2", doc.source_file, "doc-title"), el("div", meta.join(" · "), "doc-meta"));
   state.ack = false;
   setZoom(1);
+  // The legend describes the key, not the button state; only the kind of document changes it.
+  $("key-a").textContent = doc.warning ? "confirm visible values (after the check above)" : "confirm visible OK values";
   renderWarning(doc.warning);
   const nav = $("page-nav");
   nav.replaceChildren();
@@ -356,25 +358,24 @@ function bulkLabel() {
   return filtered ? `Confirm ${plural(n, "visible OK value", "visible OK values")}` : `Confirm all OK values (${n})`;
 }
 
+// Bulk button: the count of what it will confirm; "All values reviewed" when nothing is left;
+// hidden when there is nothing to confirm in the current view (e.g. only Critical values shown).
 function updateBulk() {
   if (!state.doc) return;
   const label = bulkLabel();
   const n = bulkTargets().length;
+  const allReviewed = state.doc.measurements.every((m) => ["confirmed", "corrected"].includes(m.status));
   const hasCritical = visiblePositions().some((pos) => state.doc.measurements[state.order[pos]].status === "critical");
   const note = hasCritical ? "Critical values are confirmed one by one." : "";
-  const bulk = $("bulk-confirm");
-  bulk.hidden = Boolean(state.doc.warning);  // flagged documents use the button in the warning
-  bulk.textContent = label;
-  bulk.disabled = !n;
-  bulk.title = note;
-  const flaggedButton = $("confirm-all");
-  if (flaggedButton) {
-    flaggedButton.textContent = label;
-    flaggedButton.disabled = !state.ack || !n;
-    flaggedButton.title = note;
+  for (const button of [$("bulk-confirm"), $("confirm-all")]) {
+    if (!button) continue;
+    const isBanner = button.id === "confirm-all";
+    const unusable = isBanner ? !state.doc.warning : Boolean(state.doc.warning);
+    button.textContent = n ? label : "All values reviewed";
+    button.hidden = unusable || (!n && !allReviewed);
+    button.disabled = !n || (isBanner && !state.ack);
+    button.title = note;
   }
-  const lower = label.charAt(0).toLowerCase() + label.slice(1);  // "confirm all OK values", OK stays upper case
-  $("key-a").textContent = state.doc.warning && !state.ack ? `${lower} (after the check above)` : lower;
 }
 
 $("bulk-confirm").addEventListener("click", () => confirmAllAutoOk().catch((e) => message(sentence(e.message), "error")));
