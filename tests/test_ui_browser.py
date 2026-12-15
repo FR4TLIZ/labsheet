@@ -1033,3 +1033,14 @@ def test_header_shows_name_and_author_link(browser, live):
     assert link.get_attribute("href") == "https://github.com/FR4TLIZ"
     assert link.get_attribute("target") == "_blank" and link.get_attribute("rel") == "noopener noreferrer"
     assert "labsheet" not in page.inner_text("body")
+
+
+def test_metadata_parts_are_separated_by_a_spaced_dot(browser, live):
+    page = open_doc(browser, live, "mixed", width=1440)
+    gaps = page.evaluate("""() => [...document.querySelectorAll('.doc-meta .meta-sep')].map(sep => {
+        const a = sep.previousElementSibling.getBoundingClientRect(), b = sep.nextElementSibling.getBoundingClientRect();
+        const s = sep.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(sep);
+        const dot = r.getBoundingClientRect();
+        return [dot.left - a.right, b.left - dot.right]; })""")
+    assert gaps and all(left >= 3 and right >= 3 for left, right in gaps), gaps
+    assert page.inner_text(".doc-meta").count("·") == len(gaps)

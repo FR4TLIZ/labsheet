@@ -145,6 +145,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .doc-meta { display: flex; font-size: 12px; color: var(--text-muted); white-space: nowrap; min-width: 0; overflow: hidden; }
 .doc-meta .meta-lab { flex: 0 1 auto; min-width: 2em; overflow: hidden; text-overflow: ellipsis; }
 .doc-meta .meta-part, .doc-meta .meta-sep { flex: none; }
+.doc-meta .meta-sep { padding: 0 var(--s1); }  /* flex items drop surrounding spaces, so pad the dot */
 #head-tools { position: relative; flex: none; display: flex; gap: var(--s2); }
 #head-tools button { font-size: 12px; padding: 0 var(--s2); line-height: 22px; }
 #keys {

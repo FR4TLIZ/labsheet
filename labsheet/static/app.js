@@ -178,7 +178,7 @@ async function openDoc(id, keepSel) {
   // One line of metadata; when it does not fit, the laboratory name is shortened with an ellipsis.
   const metaLine = el("div", undefined, "doc-meta");
   meta.forEach((part, i) => {
-    if (i) metaLine.append(el("span", " · ", "meta-sep"));
+    if (i) metaLine.append(el("span", "·", "meta-sep"));
     const span = el("span", part, i === 0 ? "meta-lab" : "meta-part");
     span.title = plain(part);
     metaLine.append(span);
