@@ -358,3 +358,26 @@ def test_bulk_confirm_of_a_flagged_document_respects_the_visible_rows(flagged_wi
     res = client.post(f"/api/documents/{doc.id}/confirm-all", headers=h,
                       json={"acknowledged": True, "indices": [0, 1, 2]}).json()
     assert res["confirmed"] == [1, 2] and res["skipped_critical"] == 1
+
+
+def test_display_name_author_link_and_title(setup):
+    import re as _re
+
+    client, *_ = setup
+    html = client.get("/").text
+    assert "<title>LabSheet - review</title>" in html
+    assert '<span class="brand">LabSheet</span>' in html
+    link = _re.search(r'<a [^>]*href="https://github.com/FR4TLIZ"[^>]*>Kacper Powolny</a>', html)
+    assert link and 'target="_blank"' in link.group(0) and 'rel="noopener noreferrer"' in link.group(0)
+    visible = _re.sub(r"<[^>]+>", " ", _re.sub(r"<(script|style|head)[^>]*>.*?</\\1>", " ", html, flags=_re.S))
+    assert "labsheet" not in visible  # the display name is LabSheet; the package and CLI stay labsheet
+
+
+def test_readme_and_security_use_the_display_name():
+    from tests.conftest import ROOT
+
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert readme.startswith("# LabSheet\n\nBuilt by Kacper Powolny (")
+    assert "https://github.com/FR4TLIZ" in readme and "https://www.linkedin.com/in/kacper-powolny-1618b4390/" in readme
+    assert "uv run labsheet serve" in readme  # the command name does not change
+    assert (ROOT / "SECURITY.md").read_text(encoding="utf-8").splitlines()[2].startswith("LabSheet ")

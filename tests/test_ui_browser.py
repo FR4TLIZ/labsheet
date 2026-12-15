@@ -1022,3 +1022,14 @@ def test_f_does_nothing_while_typing(browser, live, where):
     page.keyboard.press("f")
     assert fs_rect(page)["w"] < 1280
     page.keyboard.press("Escape")
+
+
+def test_header_shows_name_and_author_link(browser, live):
+    page = open_doc(browser, live, "text")
+    assert page.title() == "LabSheet - review"
+    assert page.inner_text("header .brand") == "LabSheet"
+    assert page.inner_text("header .author") == "· by Kacper Powolny"
+    link = page.locator("header .author a")
+    assert link.get_attribute("href") == "https://github.com/FR4TLIZ"
+    assert link.get_attribute("target") == "_blank" and link.get_attribute("rel") == "noopener noreferrer"
+    assert "labsheet" not in page.inner_text("body")

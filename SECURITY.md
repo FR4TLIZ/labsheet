@@ -1,6 +1,6 @@
 # Security
 
-labsheet is a local, single-user demo built on synthetic data. It is designed as if the input were
+LabSheet (the `labsheet` package) is a local, single-user demo built on synthetic data. It is designed as if the input were
 real medical data (a special category under GDPR): every input file is untrusted, every model
 response is untrusted, and personal data should leave the machine as little as possible.
 

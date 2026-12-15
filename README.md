@@ -1,6 +1,8 @@
-# labsheet
+# LabSheet
 
-labsheet reads lab results from PDFs, scans and phone photos into structured values, with units
+Built by Kacper Powolny ([GitHub](https://github.com/FR4TLIZ) · [LinkedIn](https://www.linkedin.com/in/kacper-powolny-1618b4390/))
+
+LabSheet reads lab results from PDFs, scans and phone photos into structured values, with units
 converted to one canonical unit per parameter. Every value is checked by plain code (it must be
 found in the document, be plausible, and match a second model's reading), and anything uncertain
 goes to a human reviewer in a keyboard-driven screen. Reviewed results from two visits become a

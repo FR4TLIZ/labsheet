@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>labsheet - review</title>
+<title>LabSheet - review</title>
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/app.js" defer></script>
 </head>
 <body>
 <header>
-  <span class="brand">labsheet</span>
+  <span class="brand">LabSheet</span>
+  <span class="author">· by <a href="https://github.com/FR4TLIZ" target="_blank" rel="noopener noreferrer">Kacper Powolny</a></span>
   <span class="sub">lab results review (synthetic data, no medical interpretation)</span>
   <span class="spacer"></span>
   <label class="button" id="upload-label">Upload PDF / photo<input type="file" id="upload" accept=".pdf,.png,.jpg,.jpeg" hidden></label>
@@ -36,7 +37,7 @@
   <section id="empty" hidden>
     <div class="empty-card">
       <h2>No documents yet</h2>
-      <p>Upload a lab report as a PDF, a scan or a phone photo. labsheet reads the values, checks each one,
+      <p>Upload a lab report as a PDF, a scan or a phone photo. LabSheet reads the values, checks each one,
         and shows you only what needs a look.</p>
       <p>To try it without an API key, load the synthetic sample documents. They come with stored extraction
         results, so nothing is sent to the model.</p>

@@ -57,6 +57,8 @@ header {
 }
 header .brand { font-weight: 700; font-size: 17px; }
 header .sub { opacity: 0.75; font-size: 12px; }
+header .author { font-size: 12px; margin-left: calc(-1 * var(--s2)); }
+header .author a { color: var(--header-text); }
 header .spacer { flex: 1; }
 button, .button {
   font: inherit; padding: var(--s1) var(--s3); border: 1px solid var(--line-strong); border-radius: var(--radius);
