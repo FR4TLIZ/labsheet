@@ -61,6 +61,8 @@ class Measurement(BaseModel):
     status: Status = "auto_ok"
     # For decisions on a flagged document: did the reviewer confirm checking it against the original?
     flag_acknowledged: bool | None = None
+    # Required written reason when a Critical value is confirmed or corrected (shown and exported).
+    review_note: str | None = None
     # The model's extraction, kept at the first correction so that "revert" can restore it.
     extracted: dict | None = None
     # Value seen by the second extraction pass, kept for the review screen.

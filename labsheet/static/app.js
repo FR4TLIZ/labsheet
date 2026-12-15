@@ -2,7 +2,7 @@
 // Review UI. Every string from documents or the model is inserted with textContent, never innerHTML.
 
 // ack: the reviewer ticked "I have checked this document against the original" (flagged documents only).
-const state = { pinned: null, csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false, ack: false, zoom: 1,
+const state = { reasonFor: null, pinned: null, csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false, ack: false, zoom: 1,
   // The value filter stays when another document is opened, to go through e.g. only Review values.
   filter: { statuses: new Set(), query: "" },
   listFilter: { query: "", toggles: new Set() } };
@@ -459,7 +459,21 @@ function renderTable() {
     tr.append(cell(disp.reference, "c-ref"));
     // Undo sits in the row itself (shown for the selected row and on hover).
     const actions = el("td", undefined, "c-actions");
-    if (["confirmed", "corrected"].includes(m.status)) {
+    tr.tabIndex = -1;  // focus returns here after the reason field is cancelled
+    if (!["confirmed", "corrected"].includes(m.status)) {
+      const ok = document.createElement("button");
+      ok.type = "button";
+      ok.className = "confirm";
+      ok.title = m.status === "critical" ? "Confirm with a reason (Enter)" : "Confirm (Enter)";
+      ok.setAttribute("aria-label", "Confirm");
+      ok.append(checkIcon());
+      ok.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        select(pos, { scroll: false });
+        toggleSelected().catch((e) => message(sentence(e.message), "error"));
+      });
+      actions.append(ok);
+    } else {
       const undo = el("button", "Undo", "undo");
       undo.type = "button";
       undo.title = "Undo this decision (U)";
@@ -809,16 +823,21 @@ function select(pos, opts = {}) {
   state.sel = visible.find((p) => p >= pos) ?? visible[visible.length - 1];
   for (const r of tbody.rows) r.classList.toggle("selected", Number(r.dataset.pos) === state.sel);
   const row = rowAt(state.sel);
-  const why = reasonsFor(state.order[state.sel]);
-  if (row && why.length) {
+  const idxSel = state.order[state.sel];
+  if (state.reasonFor && state.reasonFor.idx !== idxSel) state.reasonFor = null;  // moved away: close it
+  const why = reasonsFor(idxSel);
+  const note = state.doc.display[idxSel].review_note;
+  if (row && (why.length || note || state.reasonFor)) {
     const tr = el("tr", undefined, `reason ${row.classList.contains("critical") ? "critical" : ""}`);
     const td = el("td");
     td.colSpan = row.cells.length;
     const wrap = el("div", undefined, "reason-body");
     const list = el("ul");
     for (const w of why) list.append(el("li", w));
-    wrap.append(list);
+    if (note) list.append(el("li", `Review note: ${note}`, "review-note"));
+    if (list.children.length) wrap.append(list);
     td.append(wrap);
+    if (state.reasonFor) td.append(reasonEditor(state.reasonFor));
     tr.append(td);
     row.after(tr);
   }
@@ -859,9 +878,110 @@ async function toggleSelected() {
     message("This value was corrected by hand; press U to undo the correction.", "info");
     return;
   }
+  if (m.status === "critical") {  // a Critical value is confirmed only with a written reason
+    openReason({ idx, mode: "confirm" });
+    return;
+  }
   const action = m.status === "confirmed" ? "undo" : `confirm${ackQuery()}`;
   await api(`/api/documents/${state.doc.id}/measurements/${idx}/${action}`, { method: "POST" });
   await refreshInPlace(idx);
+}
+
+// ---------------------------------------------------------------- reason for Critical values
+// Confirming or correcting a Critical value asks for a short written reason in the row itself.
+// The server checks it too (5 to 300 characters) and keeps it in the audit log and the export.
+
+const REASON_MIN = 5, REASON_MAX = 300;
+const QUICK_REASONS = ["Checked against original document", "Value matches the printed lab result"];
+// A check mark icon, built with DOM calls (the UI never uses innerHTML).
+function checkIcon() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  for (const [k, v] of Object.entries({ width: "14", height: "14", viewBox: "0 0 14 14", "aria-hidden": "true", focusable: "false" })) {
+    svg.setAttribute(k, v);
+  }
+  const path = document.createElementNS(ns, "path");
+  for (const [k, v] of Object.entries({ d: "M2.5 7.5 5.5 10.5 11.5 3.5", fill: "none", stroke: "currentColor",
+    "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round" })) path.setAttribute(k, v);
+  svg.append(path);
+  return svg;
+}
+
+const reasonText = (v) => v.trim().replace(/\s+/g, " ");
+
+function openReason(request) {
+  state.reasonFor = request;
+  select(state.sel, { scroll: false });
+  const input = $("critical-reason");
+  if (input) { input.focus(); input.scrollIntoView({ block: "nearest" }); }
+}
+
+function closeReason(focusRow = true) {
+  state.reasonFor = null;
+  select(state.sel, { scroll: false });
+  const row = rowAt(state.sel);
+  if (focusRow && row) row.focus({ preventScroll: true });
+}
+
+function reasonEditor(request) {
+  const box = el("div", undefined, "reason-editor");
+  const label = el("label", request.mode === "correct"
+    ? "Reason for correcting this Critical value" : "Reason for confirming this Critical value");
+  label.htmlFor = "critical-reason";
+  const input = el("input");
+  input.id = "critical-reason";
+  input.type = "text";
+  input.maxLength = REASON_MAX;
+  input.autocomplete = "off";
+  input.placeholder = `At least ${REASON_MIN} characters`;
+  input.value = request.text || "";
+  const submit = el("button", request.mode === "correct" ? "Save correction" : "Confirm");
+  submit.type = "button";
+  submit.className = "primary-small";
+  const cancel = el("button", "Cancel");
+  cancel.type = "button";
+  const valid = () => reasonText(input.value).length >= REASON_MIN && reasonText(input.value).length <= REASON_MAX;
+  const update = () => { submit.disabled = !valid(); request.text = input.value; };
+  input.addEventListener("input", update);
+  const quick = el("div", undefined, "quick-reasons");
+  for (const q of QUICK_REASONS) {
+    const b = el("button", q, "quick");
+    b.type = "button";
+    b.addEventListener("click", () => { input.value = q; update(); input.focus(); });
+    quick.append(b);
+  }
+  const send = () => { if (valid()) submitReason(request, reasonText(input.value)).catch((e) => message(sentence(e.message), "error")); };
+  submit.addEventListener("click", send);
+  cancel.addEventListener("click", () => closeReason());
+  box.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); closeReason(); }
+    else if (ev.key === "Enter" && ev.target === input) { ev.preventDefault(); ev.stopPropagation(); send(); }
+    else ev.stopPropagation();  // typing here never triggers table shortcuts
+  });
+  const actions = el("div", undefined, "reason-actions");
+  actions.append(submit, cancel, el("span", `${REASON_MIN} to ${REASON_MAX} characters.`, "reason-hint"));
+  box.append(label, input, quick, actions);
+  update();
+  return box;
+}
+
+async function submitReason(request, reason) {
+  const { idx } = request;
+  if (request.mode === "correct") {
+    await api(`/api/documents/${state.doc.id}/measurements/${idx}/correct${ackQuery()}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ value_raw: request.value_raw, unit_raw: request.unit_raw, reason }),
+    });
+    message(`The value of ${state.doc.display[idx].name} was corrected.`);
+  } else {
+    await api(`/api/documents/${state.doc.id}/measurements/${idx}/confirm${ackQuery()}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason }),
+    });
+  }
+  state.reasonFor = null;
+  await refreshInPlace(idx);
+  const row = rowAt(state.sel);
+  if (row) row.focus({ preventScroll: true });
 }
 
 // Re-render after a change to one value without moving the selection or any scroll position.
@@ -978,6 +1098,11 @@ function startEdit() {
     if (!state.editing) return;
     state.editing = false;
     if (!save) { renderTable(); select(state.sel); return; }
+    if (m.status === "critical") {  // a Critical value is corrected only with a written reason
+      renderTable();
+      openReason({ idx, mode: "correct", value_raw: vIn.value, unit_raw: uIn.value });
+      return;
+    }
     try {
       await api(`/api/documents/${state.doc.id}/measurements/${idx}/correct${ackQuery()}`, {
         method: "POST",

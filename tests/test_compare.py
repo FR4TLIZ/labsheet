@@ -100,14 +100,14 @@ def test_csv_and_xlsx_export_numbers_and_escaped_text():
     r = compare(before, after)
     rows = list(csv.reader(io.StringIO(to_csv(r))))
     header = rows.index(["parameter", "unit", "before", "after", "change", "change_pct", "direction",
-                         "before_in_range", "after_in_range", "note", "pending_review"])
+                         "before_in_range", "after_in_range", "note", "pending_review", "Review note"])
     assert float(rows[header + 1][3]) == 5.5
     assert rows[header + 2][0].startswith("'=")
     wb = load_workbook(io.BytesIO(to_xlsx(r)))
     ws = wb.active
     data = [row for row in ws.iter_rows(values_only=True)]
     h = data.index(tuple(["parameter", "unit", "before", "after", "change", "change_pct", "direction",
-                          "before_in_range", "after_in_range", "note", "pending_review"]))
+                          "before_in_range", "after_in_range", "note", "pending_review", "Review note"]))
     assert isinstance(data[h + 1][3], float)
     assert data[h + 2][0].startswith("'=") and ws.cell(row=h + 3, column=1).data_type == "s"
 

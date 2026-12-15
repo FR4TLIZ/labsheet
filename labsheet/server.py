@@ -36,6 +36,26 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';
 class Correction(BaseModel):
     value_raw: str
     unit_raw: str | None = None
+    reason: str | None = None  # required when the value is Critical
+
+
+class Reason(BaseModel):
+    reason: str | None = None
+
+
+REASON_MIN, REASON_MAX = 5, 300
+
+
+def critical_reason(m, reason: str | None) -> str | None:
+    """A Critical value is confirmed or corrected only with a written reason (checked here, whatever
+    the UI does). Returns the cleaned reason, or None for other values."""
+    if m.status != "critical":
+        return None
+    text = " ".join((reason or "").split())
+    if not REASON_MIN <= len(text) <= REASON_MAX:
+        raise HTTPException(422, f"A Critical value needs a reason of {REASON_MIN} to {REASON_MAX} characters "
+                                 "before it can be confirmed or corrected.")
+    return text
 
 
 class Selection(BaseModel):
@@ -144,26 +164,31 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
             return None
         return {"document_flags": {"codes": [f.code.value for f in doc.doc_flags], "acknowledged": acknowledged}}
 
-    def update(doc_id: str, index: int, action: str, change, acknowledged: bool = False) -> dict:
+    def update(doc_id: str, index: int, action: str, change, acknowledged: bool = False,
+               reason: str | None = None) -> dict:
         with lock:
             doc = doc_or_404(doc_id)
             if not 0 <= index < len(doc.measurements):
                 raise HTTPException(404, "Unknown measurement.")
             m = doc.measurements[index]
+            note = critical_reason(m, reason)
             old = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
             change(m)
             if doc.doc_flags:
                 m.flag_acknowledged = acknowledged
+            if note is not None:
+                m.review_note = note
             new = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
             save_document(doc, cfg)
-            audit.append(audit_path, action, doc_id, index, m.raw_name, old, new, flag_record(doc, acknowledged))
+            extra = {**(flag_record(doc, acknowledged) or {}), **({"reason": note} if note is not None else {})}
+            audit.append(audit_path, action, doc_id, index, m.raw_name, old, new, extra or None)
             return m.model_dump(mode="json")
 
     @app.post("/api/documents/{doc_id}/measurements/{index}/confirm")
-    def confirm(doc_id: str, index: int, acknowledged: bool = False):
+    def confirm(doc_id: str, index: int, acknowledged: bool = False, body: Reason | None = None):
         def change(m):
             m.status = "confirmed"
-        return update(doc_id, index, "confirm", change, acknowledged)
+        return update(doc_id, index, "confirm", change, acknowledged, body.reason if body else None)
 
     @app.post("/api/documents/{doc_id}/measurements/{index}/correct")
     def correct(doc_id: str, index: int, body: Correction, acknowledged: bool = False):
@@ -183,7 +208,7 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
             else:
                 m.value_canonical, m.unit = None, None
             m.status = "corrected"
-        return update(doc_id, index, "correct", change, acknowledged)
+        return update(doc_id, index, "correct", change, acknowledged, body.reason)
 
     @app.post("/api/documents/{doc_id}/confirm-all")
     def confirm_all(doc_id: str, body: Acknowledgement):
@@ -251,6 +276,7 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
         else:
             raise HTTPException(409, "There is nothing to undo for this value.")
         m.flag_acknowledged = None
+        m.review_note = None  # undo needs no reason; the old one stays in the audit log
         m.status = computed_status(m, doc, d)
         new = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
         audit.append(audit_path, action, doc.id, i, m.raw_name, old, new, {"batch": batch} if batch else None)

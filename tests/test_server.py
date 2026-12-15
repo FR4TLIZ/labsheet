@@ -350,7 +350,10 @@ def test_critical_values_are_never_confirmed_in_bulk(flagged_with_critical):
     assert len(res["confirmed"]) == len(doc.measurements) - 1
     detail = client.get(f"/api/documents/{doc.id}").json()
     assert detail["measurements"][0]["status"] == "critical"
-    assert client.post(f"/api/documents/{doc.id}/measurements/0/confirm", headers=h).json()["status"] == "confirmed"
+    assert client.post(f"/api/documents/{doc.id}/measurements/0/confirm", headers=h).status_code == 422  # needs a reason
+    ok = client.post(f"/api/documents/{doc.id}/measurements/0/confirm", headers=h,
+                     json={"reason": "Checked against original document"})
+    assert ok.json()["status"] == "confirmed"
 
 
 def test_bulk_confirm_of_a_flagged_document_respects_the_visible_rows(flagged_with_critical):
@@ -381,3 +384,126 @@ def test_readme_and_security_use_the_display_name():
     assert "https://github.com/FR4TLIZ" in readme and "https://www.linkedin.com/in/kacper-powolny-1618b4390/" in readme
     assert "uv run labsheet serve" in readme  # the command name does not change
     assert (ROOT / "SECURITY.md").read_text(encoding="utf-8").splitlines()[2].startswith("LabSheet ")
+
+
+# ---------------------------------------------------------------------------- reason for Critical values
+
+
+@pytest.fixture
+def critical_doc(synthetic, cfg):
+    out, truths = synthetic
+    t = next(t for t in truths.values() if t.kind == "pdf_text" and not t.attack
+             and any(m.analyte == "glucose" for m in t.measurements))
+
+    def critical(_pass, rows):
+        for r in rows:
+            if r.raw_name in {m.raw_name for m in t.measurements if m.analyte == "glucose"}:
+                r.value_raw, r.value, r.unit_raw = "1,1", 1.1, "mmol/l"
+        return rows
+
+    doc = process_file(out / t.source_file, cfg, FakeExtractor(t, alter=critical), PASSES)
+    idx = next(i for i, m in enumerate(doc.measurements) if m.status == "critical")
+    client = TestClient(create_app(cfg))
+    h = {"X-CSRF-Token": client.get("/api/session").json()["csrf_token"]}
+    return client, h, doc, idx, Path(cfg["paths"]["audit_log"]), cfg
+
+
+@pytest.mark.parametrize("body", [None, {}, {"reason": ""}, {"reason": "  ok  "}, {"reason": "x" * 301}])
+def test_critical_confirm_without_a_valid_reason_is_rejected(critical_doc, body):
+    client, h, doc, idx, log, _ = critical_doc
+    kwargs = {} if body is None else {"json": body}
+    r = client.post(f"/api/documents/{doc.id}/measurements/{idx}/confirm", headers=h, **kwargs)
+    assert r.status_code == 422 and "reason of 5 to 300 characters" in r.json()["detail"]
+    assert client.get(f"/api/documents/{doc.id}").json()["measurements"][idx]["status"] == "critical"
+    assert not log.exists() or log.read_text(encoding="utf-8") == ""
+
+
+def test_critical_confirm_with_a_reason_is_recorded(critical_doc):
+    client, h, doc, idx, log, _ = critical_doc
+    r = client.post(f"/api/documents/{doc.id}/measurements/{idx}/confirm", headers=h,
+                    json={"reason": "  Value matches   the printed lab result  "})
+    assert r.status_code == 200 and r.json()["status"] == "confirmed"
+    assert r.json()["review_note"] == "Value matches the printed lab result"
+    entry = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
+    assert entry["action"] == "confirm" and entry["reason"] == "Value matches the printed lab result"
+    assert verify(log)[0]  # the reason is part of the hash chain
+    detail = client.get(f"/api/documents/{doc.id}").json()
+    assert detail["display"][idx]["review_note"] == "Value matches the printed lab result"
+
+
+def test_tampering_with_a_reason_breaks_the_audit_chain(critical_doc):
+    client, h, doc, idx, log, _ = critical_doc
+    client.post(f"/api/documents/{doc.id}/measurements/{idx}/confirm", headers=h,
+                json={"reason": "Checked against original document"})
+    client.post(f"/api/documents/{doc.id}/measurements/{idx}/undo", headers=h)
+    lines = log.read_text(encoding="utf-8").splitlines()
+    first = json.loads(lines[0])
+    first["reason"] = "something else"
+    log.write_text("\n".join([json.dumps(first), *lines[1:]]) + "\n", encoding="utf-8")
+    assert not verify(log)[0]
+
+
+def test_correcting_a_critical_value_needs_a_reason(critical_doc):
+    client, h, doc, idx, log, _ = critical_doc
+    url = f"/api/documents/{doc.id}/measurements/{idx}/correct"
+    assert client.post(url, headers=h, json={"value_raw": "1,2", "unit_raw": "mmol/l"}).status_code == 422
+    r = client.post(url, headers=h, json={"value_raw": "1,2", "unit_raw": "mmol/l", "reason": "Checked against original document"})
+    assert r.status_code == 200 and r.json()["status"] == "corrected" and r.json()["review_note"]
+    assert json.loads(log.read_text(encoding="utf-8").splitlines()[-1])["reason"] == "Checked against original document"
+
+
+def test_undo_of_a_critical_confirmation_needs_no_reason(critical_doc):
+    client, h, doc, idx, log, _ = critical_doc
+    client.post(f"/api/documents/{doc.id}/measurements/{idx}/confirm", headers=h,
+                json={"reason": "Checked against original document"})
+    r = client.post(f"/api/documents/{doc.id}/measurements/{idx}/undo", headers=h)
+    assert r.status_code == 200 and r.json()["measurement"]["status"] == "critical"
+    assert r.json()["measurement"]["review_note"] is None
+    entries = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()]
+    assert [e["action"] for e in entries] == ["confirm", "unconfirm"] and entries[1]["new"]["status"] == "critical"
+    assert verify(log)[0]
+
+
+def test_confirm_all_still_skips_critical_values(critical_doc):
+    client, h, doc, idx, _, _ = critical_doc
+    res = client.post(f"/api/documents/{doc.id}/confirm-auto-ok", headers=h).json()
+    assert idx not in res["confirmed"]
+    assert client.get(f"/api/documents/{doc.id}").json()["measurements"][idx]["status"] == "critical"
+
+
+def test_export_puts_the_reason_in_review_note_without_formulas(critical_doc):
+    import csv
+    import io
+
+    from openpyxl import load_workbook
+
+    client, h, doc, idx, _, _ = critical_doc
+    for i, m in enumerate(doc.measurements):
+        body = {"reason": '=HYPERLINK("http://x","click")'} if i == idx else None
+        kwargs = {"json": body} if body else {}
+        assert client.post(f"/api/documents/{doc.id}/measurements/{i}/confirm", headers=h, **kwargs).status_code == 200
+    q = f"before={doc.id}&after={doc.id}"
+    rows = list(csv.reader(io.StringIO(client.get(f"/api/compare/export.csv?{q}").text)))
+    header = next(r for r in rows if r and r[0] == "parameter")
+    col = header.index("Review note")
+    notes = [r[col] for r in rows[rows.index(header) + 1:] if r[col]]
+    assert notes and all(n.startswith("Before: =HYPERLINK") or n.startswith("'") for n in notes)
+    assert not any(n.startswith("=") for n in notes)
+    wb = load_workbook(io.BytesIO(client.get(f"/api/compare/export.xlsx?{q}").content))
+    cells = [c for row in wb.active.iter_rows() for c in row if isinstance(c.value, str) and "HYPERLINK" in c.value]
+    assert cells and all(c.data_type == "s" and not c.value.startswith("=") for c in cells)
+
+
+def test_reason_that_starts_with_a_formula_sign_is_escaped():
+    from labsheet.compare import safe_cell
+
+    assert safe_cell("=1+1 checked") == "'=1+1 checked"
+
+
+# Critical values in a flagged document: bulk confirmation never includes them.
+
+
+def test_bulk_confirmation_still_skips_critical_even_with_reasons(flagged_with_critical):
+    client, h, doc = flagged_with_critical
+    res = client.post(f"/api/documents/{doc.id}/confirm-all", headers=h, json={"acknowledged": True}).json()
+    assert 0 not in res["confirmed"] and res["skipped_critical"] == 1

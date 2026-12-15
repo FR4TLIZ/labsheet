@@ -268,7 +268,20 @@ td.status .pill { margin-right: 0; }
 #values tbody tr > td { background: inherit; }
 #values td.c-actions { text-align: right; padding-left: 0; }
 #values td.c-actions .undo { visibility: hidden; font-size: 12px; padding: 0 var(--s2); color: var(--text); }
-#values tbody tr.selected td.c-actions .undo, #values tbody tr:hover td.c-actions .undo { visibility: visible; }
+#values td.c-actions .confirm { visibility: hidden; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 var(--s1); min-width: 24px; color: var(--confirmed); }
+#values tbody tr.selected td.c-actions .undo, #values tbody tr:hover td.c-actions .undo,
+#values tbody tr.selected td.c-actions .confirm, #values tbody tr:hover td.c-actions .confirm { visibility: visible; }
+#values tbody tr:focus { outline: none; }
+/* Reason for a Critical value, inline under the row */
+#values .review-note { color: var(--text); list-style: none; margin-left: calc(-1 * var(--s4)); }
+.reason-editor { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) 0; color: var(--text); }
+.reason-editor label { font-weight: 600; }
+.reason-editor input { font: inherit; padding: var(--s1) var(--s2); border: 1px solid var(--focus); border-radius: var(--radius); }
+.quick-reasons, .reason-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.quick-reasons .quick { font-size: 12px; padding: 0 var(--s2); }
+.reason-hint { color: var(--text-muted); font-size: 12px; }
+.primary-small { background: var(--header-bg); border-color: var(--header-bg); color: var(--header-text); }
 td input {
   width: 100%; min-width: 0; font: inherit; padding: 0 var(--s1);
   border: 1px solid var(--focus); border-radius: var(--radius); background: var(--surface);

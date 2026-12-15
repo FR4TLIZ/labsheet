@@ -16,7 +16,8 @@ from labsheet.models import Document, Measurement
 REVIEWED = {"confirmed", "corrected"}
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 COLUMNS = ["parameter", "unit", "before", "after", "change", "change_pct", "direction", "before_in_range",
-           "after_in_range", "note", "pending_review"]
+           "after_in_range", "note", "pending_review", "review_note"]
+HEADERS = {"review_note": "Review note"}
 
 
 def _in_range(m: Measurement) -> bool | None:
@@ -79,6 +80,8 @@ def compare(before: Document, after: Document, d: Dictionary | None = None) -> d
                 direction = "same" if math.isclose(vb, va, rel_tol=1e-9, abs_tol=1e-12) else ("up" if vb > va else "down")
         pending = any(m is not None and m.status not in REVIEWED for m in (ma, mb))
         decimals = max(value_decimals(m, d) for m in (ma, mb) if m is not None)
+        review_notes = [f"{side}: {m.review_note}" for side, m in (("Before", ma), ("After", mb))
+                        if m is not None and m.review_note]
         rows.append({
             "parameter": name, "in_dictionary": any_m.analyte is not None,
             "raw_names": list(dict.fromkeys(m.raw_name for m in (ma, mb) if m is not None)),
@@ -87,6 +90,7 @@ def compare(before: Document, after: Document, d: Dictionary | None = None) -> d
             "change_pct": None if pct is None else round(pct, 2), "direction": direction,
             "before_in_range": _in_range(ma) if ma else None, "after_in_range": _in_range(mb) if mb else None,
             "note": " ".join(notes), "pending_review": pending, "decimals": decimals,
+            "review_note": " ".join(review_notes),
         })
     warnings = []
     if not before.patient_ref or before.patient_ref != after.patient_ref:
@@ -136,7 +140,7 @@ def to_csv(result: dict) -> str:
     w = csv.writer(buf)
     for row in _header(result):
         w.writerow([safe_cell(c) for c in row])
-    w.writerow(COLUMNS)
+    w.writerow([HEADERS.get(c, c) for c in COLUMNS])
     for r in result["rows"]:
         w.writerow([safe_cell(r[c]) for c in COLUMNS])
     return buf.getvalue()
@@ -151,7 +155,7 @@ def to_xlsx(result: dict) -> bytes:
     ws.title = "before-after"
     for row in _header(result):
         ws.append([safe_cell(c) for c in row])
-    ws.append(COLUMNS)
+    ws.append([HEADERS.get(c, c) for c in COLUMNS])
     for r in result["rows"]:
         ws.append([safe_cell(r[c]) for c in COLUMNS])
     for cell in ws[ws.max_row - len(result["rows"])]:

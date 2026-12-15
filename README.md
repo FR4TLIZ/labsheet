@@ -111,7 +111,9 @@ The model is one signal, not the source of truth. A value is flagged when any of
 Document-level flags send every value of the document to review: `SUSPECTED_INJECTION`
 (instructions to an AI found in the text), `HIDDEN_TEXT` (white, microscopic or off-page text,
 removed before the model call) and `EXTRACTION_FAILED`. A value beyond a critical threshold is
-`critical`: shown first, in its own colour, never `auto_ok`. Without any flag a value is `auto_ok`,
+`critical`: shown first, in its own colour, never `auto_ok`, never confirmed in bulk, and confirmed
+or corrected only with a written reason (5 to 300 characters, checked by the server), which goes to
+the audit log and to the "Review note" column of the export. Without any flag a value is `auto_ok`,
 and still needs a confirmation (one key, `A`) before export.
 
 The checks are tuned for recall: in the evaluation every wrong value was flagged, at the price of

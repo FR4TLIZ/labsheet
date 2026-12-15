@@ -94,6 +94,7 @@ def measurement_display(m: Measurement, d: Dictionary, doc_flags: list[Flag] | N
     dec = value_decimals(m, d)
     return {
         "reasons": reasons(m, d, doc_flags),
+        "review_note": m.review_note,
         "decimals": dec,
         "name": d.analytes[m.analyte].name if m.analyte else m.raw_name,
         "raw_name": m.raw_name,

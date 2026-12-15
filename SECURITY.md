@@ -96,8 +96,14 @@ apostrophe; numbers are written as numeric cells (`safe_cell`).
 
 `audit.jsonl` is append-only; each entry records who, when, what (old -> new) and the SHA-256 of the
 previous entry, so editing or deleting history is detected by `labsheet audit verify`.
+Confirming or correcting a Critical value requires a written reason of 5 to 300 characters; the
+server rejects the request without one (422), whatever the UI does, and bulk confirmation never
+includes Critical values. The reason is stored in the audit entry (so it is covered by the hash
+chain), shown in the row as text and exported in the "Review note" column with the same formula
+protection as every other cell. Undoing a decision needs no reason and is a new entry.
 *Tests:* `tests/test_server.py::test_audit_tampering_is_detected`,
-`test_confirm_correct_and_audit_chain`.
+`test_confirm_correct_and_audit_chain`, `test_critical_confirm_without_a_valid_reason_is_rejected`,
+`test_tampering_with_a_reason_breaks_the_audit_chain`, `test_export_puts_the_reason_in_review_note_without_formulas`.
 
 ### 7. API cost and abuse
 

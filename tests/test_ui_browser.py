@@ -521,12 +521,11 @@ def test_critical_values_are_not_bulk_confirmed(browser, live):
     page.wait_for_timeout(200)
     assert page.inner_text("#message-text").startswith("Critical values are confirmed one by one")
     assert "critical" in api_statuses(page, doc.id)
-    page.keyboard.press("Enter")  # one by one is allowed
+    page.keyboard.press("Enter")  # one by one is allowed, with a reason
+    page.fill("#critical-reason", "Checked against original document")
+    page.press("#critical-reason", "Enter")
     page.wait_for_timeout(300)
     assert api_statuses(page, doc.id)[[i for i, m in enumerate(doc.measurements) if m.status == "critical"][0]] == "confirmed"
-    page.keyboard.press("Escape")
-    page.wait_for_timeout(100)
-    press_toggle(page, "Confirmed")
     page.keyboard.press("u")  # restore for the other tests
     page.wait_for_timeout(300)
     assert "critical" in api_statuses(page, doc.id)
@@ -1321,3 +1320,102 @@ def test_enter_in_fields_and_on_buttons_confirms_nothing(browser, live):
     page.wait_for_timeout(300)
     assert api_statuses(page, docs["multi"].id) == statuses
     assert any(toggles(page).values())
+
+
+# ---------------------------------------------------------------------------- reason for Critical values
+
+
+def select_critical(page):
+    page.keyboard.press("Escape")
+    press_toggle(page, "Critical")
+    page.locator("body").click(position={"x": 5, "y": 5})
+    assert selection(page)["status"] == "Critical"
+
+
+def critical_index(page) -> int:
+    return page.evaluate("() => state.order[state.sel]")
+
+
+def test_enter_on_critical_opens_the_reason_field(browser, live):
+    _, docs = live
+    doc = docs["mixed"]
+    page = open_doc(browser, live, "mixed")
+    select_critical(page)
+    idx = critical_index(page)
+    page.keyboard.press("Enter")
+    assert page.is_visible("#critical-reason")
+    assert page.evaluate("() => document.activeElement.id") == "critical-reason"
+    assert api_statuses(page, doc.id)[idx] == "critical"  # nothing confirmed yet
+    submit = page.locator(".reason-editor button.primary-small")
+    assert submit.is_disabled()
+    page.fill("#critical-reason", "  ok  ")
+    assert submit.is_disabled()
+    page.press("#critical-reason", "Enter")  # too short: Enter does nothing
+    assert api_statuses(page, doc.id)[idx] == "critical"
+    page.fill("#critical-reason", "Rechecked the <b>printed</b> value")
+    assert submit.is_enabled()
+    page.press("#critical-reason", "Enter")
+    page.wait_for_timeout(400)
+    assert api_statuses(page, doc.id)[idx] == "confirmed"
+    note = page.locator("#values tr.reason .review-note")
+    assert note.inner_text() == "Review note: Rechecked the <b>printed</b> value"  # shown as text, not HTML
+    assert "&lt;b&gt;" in note.inner_html() and page.locator("#values tr.reason .review-note b").count() == 0
+    assert page.evaluate("() => document.activeElement.classList.contains('selected')")
+    page.keyboard.press("u")  # undo needs no reason
+    page.wait_for_timeout(400)
+    assert api_statuses(page, doc.id)[idx] == "critical"
+    assert page.locator("#values tr.reason .review-note").count() == 0
+
+
+def test_escape_cancels_the_reason_and_returns_to_the_row(browser, live):
+    _, docs = live
+    page = open_doc(browser, live, "mixed")
+    select_critical(page)
+    idx = critical_index(page)
+    page.locator("#values tbody tr.selected button.confirm").click()  # the mouse path asks for a reason too
+    assert page.evaluate("() => document.activeElement.id") == "critical-reason"
+    page.keyboard.type("half written")
+    page.keyboard.press("Escape")
+    assert page.locator("#critical-reason").count() == 0  # the field is gone
+    assert page.evaluate("() => document.activeElement.classList.contains('selected')")
+    assert [k for k, v in toggles(page).items() if v][0].startswith("Critical (")  # Esc did not clear the filter
+    assert api_statuses(page, docs["mixed"].id)[idx] == "critical"
+
+
+def test_quick_reasons_fill_the_field(browser, live):
+    _, docs = live
+    page = open_doc(browser, live, "mixed")
+    select_critical(page)
+    idx = critical_index(page)
+    page.keyboard.press("Enter")
+    quick = page.locator(".reason-editor .quick")
+    assert quick.all_inner_texts() == ["Checked against original document", "Value matches the printed lab result"]
+    quick.nth(1).click()
+    assert page.input_value("#critical-reason") == "Value matches the printed lab result"
+    assert page.evaluate("() => document.activeElement.id") == "critical-reason"
+    page.locator(".reason-editor button.primary-small").click()
+    page.wait_for_timeout(400)
+    assert api_statuses(page, docs["mixed"].id)[idx] == "confirmed"
+    assert page.locator("#values tr.reason .review-note").inner_text() == "Review note: Value matches the printed lab result"
+    page.keyboard.press("u")
+    page.wait_for_timeout(300)
+    assert api_statuses(page, docs["mixed"].id)[idx] == "critical"
+
+
+def test_correcting_a_critical_value_asks_for_a_reason(browser, live):
+    _, docs = live
+    page = open_doc(browser, live, "mixed")
+    select_critical(page)
+    idx = critical_index(page)
+    page.keyboard.press("e")
+    page.fill("#values tr.selected td input >> nth=0", "1,2")
+    page.press("#values tr.selected td input >> nth=0", "Enter")
+    assert page.is_visible("#critical-reason")
+    assert api_statuses(page, docs["mixed"].id)[idx] == "critical"
+    page.fill("#critical-reason", "Checked against original document")
+    page.press("#critical-reason", "Enter")
+    page.wait_for_timeout(400)
+    assert api_statuses(page, docs["mixed"].id)[idx] == "corrected"
+    page.keyboard.press("u")  # revert to the extracted value
+    page.wait_for_timeout(300)
+    assert api_statuses(page, docs["mixed"].id)[idx] == "critical"
