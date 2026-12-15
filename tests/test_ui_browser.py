@@ -1053,8 +1053,8 @@ def test_header_shows_name_and_author_link(browser, live):
     page = open_doc(browser, live, "text")
     assert page.title() == "LabSheet - review"
     assert page.inner_text("header .brand") == "LabSheet"
-    assert page.inner_text("header .author") == "· by Kacper Powolny"
-    link = page.locator("header .author a")
+    assert page.inner_text("header .author").strip() == "by Kacper Powolny"
+    link = page.locator("header .author a.author-name")
     assert link.get_attribute("href") == "https://github.com/FR4TLIZ"
     assert link.get_attribute("target") == "_blank" and link.get_attribute("rel") == "noopener noreferrer"
     assert "labsheet" not in page.inner_text("body")
@@ -1419,3 +1419,48 @@ def test_correcting_a_critical_value_asks_for_a_reason(browser, live):
     page.keyboard.press("u")  # revert to the extracted value
     page.wait_for_timeout(300)
     assert api_statuses(page, docs["mixed"].id)[idx] == "critical"
+
+
+# ---------------------------------------------------------------------------- author links and footer credit
+
+LINKEDIN = "https://www.linkedin.com/in/kacper-powolny-1618b4390/"
+
+
+def test_header_has_no_dot_and_both_linkedin_links_are_safe(browser, live):
+    page = open_doc(browser, live, "text")
+    assert "·" not in page.inner_text("header")
+    links = page.locator("a.linkedin")
+    assert links.count() == 2  # header and footer
+    for i in range(2):
+        a = links.nth(i)
+        assert a.get_attribute("href") == LINKEDIN
+        assert a.get_attribute("rel") == "noopener noreferrer" and a.get_attribute("target") == "_blank"
+        assert a.get_attribute("aria-label") == "LinkedIn" and a.get_attribute("title") == "LinkedIn"
+        assert a.locator("svg").count() == 1 and a.locator("img").count() == 0
+    assert page.locator("#credit a.author-name").get_attribute("href") == "https://github.com/FR4TLIZ"
+
+
+def footer_overlaps(page) -> dict:
+    """The footer sits below everything else (a row of the page layout) and nothing paints over it."""
+    return page.evaluate("""() => {
+        const footer = document.getElementById('credit');
+        const f = footer.getBoundingClientRect(), main = document.querySelector('main').getBoundingClientRect();
+        const covered = [];
+        for (let i = 1; i < 10; i++) for (const y of [f.top + 2, (f.top + f.bottom) / 2, f.bottom - 2]) {
+            const e = document.elementFromPoint(f.left + f.width * i / 10, y);
+            if (e && !footer.contains(e)) covered.push(e.id || e.className || e.tagName);
+        }
+        return {visible: f.width > 0 && f.height > 0 && f.bottom <= innerHeight + 0.5 && f.top >= 0,
+                below: f.top >= main.bottom - 0.5, text: footer.innerText.trim(), covered}; }""")
+
+
+@pytest.mark.parametrize("width, height", [(1280, 800), (1440, 900), (1600, 900), (1050, 800)])
+def test_footer_credit_is_visible_and_covers_nothing(browser, live, width, height):
+    page = open_doc(browser, live, "mixed", width=width, height=height)
+    if page.is_visible("#list-toggle"):  # drawer mode: the open document drawer must not be covered either
+        page.click("#list-toggle")
+        assert page.is_visible("#sidebar")
+    st = footer_overlaps(page)
+    assert st["visible"] and st["below"] and st["text"] == "by Kacper Powolny" and st["covered"] == [], st
+    assert page.evaluate("() => getComputedStyle(document.getElementById('credit')).position") != "fixed"
+    assert page.errors == []

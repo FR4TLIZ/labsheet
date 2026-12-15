@@ -57,8 +57,17 @@ header {
 }
 header .brand { font-weight: 700; font-size: 17px; }
 header .sub { opacity: 0.75; font-size: 12px; }
-header .author { font-size: 12px; margin-left: calc(-1 * var(--s2)); }
+header .author, #credit .credit { font-size: 12px; white-space: nowrap; }
+header .author { margin-left: calc(-1 * var(--s1)); }
 header .author a { color: var(--header-text); }
+.linkedin { display: inline-block; margin-left: var(--s1); color: inherit; opacity: 0.85; line-height: 0;
+  vertical-align: -2px; }
+.linkedin:hover { opacity: 1; }
+/* Credit at the bottom right: a normal row of the page layout, so it never covers anything. */
+#credit { flex: none; display: flex; justify-content: flex-end; padding: var(--s1) var(--s4);
+  border-top: 1px solid var(--line-soft); background: var(--bg); color: var(--text-muted); font-size: 11px; }
+#credit a { color: var(--text-muted); }
+#credit .credit { font-size: 11px; }
 header .spacer { flex: 1; }
 header { white-space: nowrap; }
 header .button, header button { flex: none; }
