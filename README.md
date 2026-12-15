@@ -11,7 +11,7 @@ before/after sheet exported to CSV or XLSX.
 All data in this repository is synthetic. The tool extracts and checks values; it does not
 interpret results medically and writes nothing to patients.
 
-![Review screen: the critical value is boxed on the photographed page and its reason is shown under the row; values that need a look come first](docs/review.png)
+![Review screen: values that need a look come first with their status, the selected value is boxed on the photographed page, and a confirmed value has Undo in its row](docs/review.png)
 
 ![Before/after sheet in canonical units with out-of-range notes from each lab's own reference range; export stays blocked until every value is reviewed](docs/compare.png)
 
