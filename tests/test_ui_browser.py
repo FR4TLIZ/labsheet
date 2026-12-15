@@ -25,6 +25,24 @@ PAGE_SHARE = 0.38  # page preview share of the viewer width
 SPLITTER = 5  # px, drag handle between panels
 
 
+def page_with_panel(browser, live, which: str, panel: int, cols: dict | None = None):
+    """A 1440 px window whose table panel is `panel` px wide because the page preview was widened
+    (as if the user dragged the border), optionally with stored column widths."""
+    import json
+
+    url, docs = live
+    layout = {"page": 1440 - SIDEBAR - 2 * SPLITTER - panel, "cols": cols or {}}
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    context.add_init_script(f"localStorage.setItem('labsheet.layout.v1', {json.dumps(json.dumps(layout))})")
+    page = context.new_page()
+    page.goto(url)
+    page.wait_for_selector("#doc-list li")
+    page.click(f"#doc-list li:has(.file:text-is('{docs[which].source_file}'))")
+    page.wait_for_function(f"() => document.querySelector('#doc-head .doc-title')?.textContent === '{docs[which].source_file}'")
+    page.wait_for_timeout(300)
+    return page
+
+
 def window_for_panel(panel: float) -> int:
     """Window width at which the table panel is `panel` px wide (default layout)."""
     return round(SIDEBAR + SPLITTER + (panel + SPLITTER) / (1 - PAGE_SHARE))
@@ -98,8 +116,10 @@ def open_doc(browser, live, which: str, width: int = 1440, height: int = 900, zo
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(url)
-    page.wait_for_selector("#doc-list li")
+    page.wait_for_selector("#doc-list li", state="attached")
     name = docs[which].source_file
+    if page.is_visible("#list-toggle"):  # narrow window: the list opens from the Documents button
+        page.click("#list-toggle")
     page.click(f"#doc-list li:has(.file:text-is('{name}'))")
     page.wait_for_function(f"() => document.querySelector('#doc-head .doc-title')?.textContent === '{name}'")
     page.wait_for_function("() => { const i = document.getElementById('page-img'); return i.complete && i.naturalWidth > 0; }")
@@ -249,7 +269,8 @@ def test_parameter_column_is_always_visible(browser, live, panel):
 def test_narrow_panel_drops_reference_then_unit(browser, live):
     seen = []
     for panel in (900, 650, 480):
-        page = open_doc(browser, live, "text", width=window_for_panel(panel))
+        page = page_with_panel(browser, live, "text", panel)
+        assert page.evaluate("() => document.getElementById('panel').clientWidth") == pytest.approx(panel, abs=3)
         seen.append(set(visible_columns(page)))
     assert seen[0] == {*ALWAYS, "Unit", "Reference"}
     assert seen[1] == {*ALWAYS, "Unit"}
@@ -721,19 +742,9 @@ def test_unusable_storage_falls_back_to_the_default_layout(browser, live, storag
 
 
 def test_column_hiding_still_works_with_stored_widths(browser, live):
-    url, docs = live
-    panel = 480
-    width = window_for_panel(panel)
-    context = browser.new_context(viewport={"width": width, "height": 900})
-    context.add_init_script("localStorage.setItem('labsheet.layout.v1', JSON.stringify({cols: {'c-canonical': 300, 'c-printed': 200}}))")
-    page = context.new_page()
-    page.goto(url)
-    page.wait_for_selector("#doc-list li")
-    page.click(f"#doc-list li:has(.file:text-is('{docs['text'].source_file}'))")
-    page.wait_for_timeout(400)
+    page = page_with_panel(browser, live, "text", 480, cols={"c-canonical": 300, "c-printed": 200})
     cols = visible_columns(page)
     assert set(cols) == set(ALWAYS) and cols["Parameter"] >= 140 - 1
-    context.close()
 
 
 # ---------------------------------------------------------------------------- inline Undo
@@ -1044,3 +1055,33 @@ def test_metadata_parts_are_separated_by_a_spaced_dot(browser, live):
         return [dot.left - a.right, b.left - dot.right]; })""")
     assert gaps and all(left >= 3 and right >= 3 for left, right in gaps), gaps
     assert page.inner_text(".doc-meta").count("·") == len(gaps)
+
+
+# ---------------------------------------------------------------------------- narrow windows
+
+
+@pytest.mark.parametrize("width, zoom_level", [(960, 1.0), (960, 1.25), (1280, 1.25)])
+def test_narrow_window_folds_the_list_and_keeps_the_table_usable(browser, live, width, zoom_level):
+    _, docs = live
+    page = open_doc(browser, live, "text", width=width, zoom=zoom_level)
+    header = page.evaluate("() => { const h = document.querySelector('header'); return h.getBoundingClientRect().height; }")
+    assert header < 56  # one line: nothing in the top bar wraps
+    assert page.is_hidden("#sidebar") and page.is_visible("#list-toggle")
+    cols = visible_columns(page)
+    assert set(ALWAYS) <= set(cols) and cols["Parameter"] >= 140
+    for v in canonical_layout(page):
+        assert v["lines"] <= 2 and v["together"], v
+    gap = table_gap(page)
+    assert abs(gap["right"]) <= 1 and gap["rowsRight"] <= 1
+    tools = page.evaluate("() => { const t = document.getElementById('page-tools'); return t.getBoundingClientRect().height; }")
+    assert tools < 34  # the preview toolbar stays one line (it scrolls sideways if needed)
+    page.click("#list-toggle")
+    assert page.is_visible("#sidebar")
+    page.click(f"#doc-list li:has(.file:text-is('{docs['mixed'].source_file}'))")
+    page.wait_for_function(f"() => document.querySelector('#doc-head .doc-title')?.textContent === '{docs['mixed'].source_file}'")
+    assert page.is_hidden("#sidebar")  # choosing a document closes the list
+
+
+def test_wide_window_shows_the_list_without_the_toggle(browser, live):
+    page = open_doc(browser, live, "text", width=1440)
+    assert page.is_visible("#sidebar") and page.is_hidden("#list-toggle")

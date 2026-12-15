@@ -153,7 +153,7 @@ async function loadList(selectId) {
     }
     if (d.doc_flags.length) counts.append(el("span", "Document flagged", "pill critical"));
     li.append(counts);
-    li.addEventListener("click", () => { clearMessages(); openDoc(d.id); });
+    li.addEventListener("click", () => { clearMessages(); toggleList(false); openDoc(d.id); });
     list.append(li);
   }
   applyListFilter();
@@ -497,17 +497,23 @@ function saveLayout() {
 
 state.layout = loadLayout();
 
+const NARROW = 1100;  // CSS px; below this the document list folds away (960 px, or 1280 px at 125%)
+const NARROW_PAGE = 260;  // default page preview width in a narrow window
+
 function applyPanels() {
   const sidebar = $("sidebar");
   const wrap = $("page-wrap");
+  const narrow = window.innerWidth < NARROW;
+  document.body.classList.toggle("narrow", narrow);
+  if (!narrow) document.body.classList.remove("list-open");
   const mainW = document.querySelector("main").clientWidth;
   if (state.layout.sidebar) {
     sidebar.style.width = `${Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, state.layout.sidebar))}px`;
   } else sidebar.style.width = "";
-  if (state.layout.page) {
-    const viewerW = mainW - sidebar.getBoundingClientRect().width - 10;
+  if (state.layout.page || narrow) {
+    const viewerW = mainW - (narrow ? 0 : sidebar.getBoundingClientRect().width) - 10;
     const max = Math.max(PAGE_MIN, viewerW - PANEL_MIN);
-    wrap.style.width = `${Math.min(max, Math.max(PAGE_MIN, state.layout.page))}px`;
+    wrap.style.width = `${Math.min(max, Math.max(PAGE_MIN, state.layout.page || NARROW_PAGE))}px`;
   } else wrap.style.width = "";
 }
 
@@ -681,6 +687,16 @@ function toggleShortcuts(open) {
 $("shortcuts-toggle").addEventListener("click", (ev) => { ev.stopPropagation(); toggleShortcuts(); });
 document.addEventListener("click", (ev) => {
   if (!$("keys").hidden && !ev.target.closest("#keys")) toggleShortcuts(false);
+});
+
+function toggleList(open) {
+  const show = open === undefined ? !document.body.classList.contains("list-open") : open;
+  document.body.classList.toggle("list-open", show);
+  $("list-toggle").setAttribute("aria-expanded", String(show));
+}
+$("list-toggle").addEventListener("click", (ev) => { ev.stopPropagation(); toggleList(); });
+document.addEventListener("click", (ev) => {
+  if (document.body.classList.contains("list-open") && !ev.target.closest("#sidebar, #list-toggle")) toggleList(false);
 });
 
 $("split-sidebar").addEventListener("mousedown", (ev) => startPanelDrag(ev, "sidebar"));

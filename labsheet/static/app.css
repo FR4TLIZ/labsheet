@@ -60,6 +60,20 @@ header .sub { opacity: 0.75; font-size: 12px; }
 header .author { font-size: 12px; margin-left: calc(-1 * var(--s2)); }
 header .author a { color: var(--header-text); }
 header .spacer { flex: 1; }
+header { white-space: nowrap; }
+header .button, header button { flex: none; }
+#list-toggle { display: none; }
+main { position: relative; }
+#page-tools { overflow-x: auto; }
+/* Narrow windows (under 1100 CSS px, e.g. 960 px or 1280 px at 125%): the document list folds away
+   behind the Documents button and opens over the page; the tagline is dropped so nothing wraps. */
+@media (max-width: 1100px) { header .sub { display: none; } }
+body.narrow #list-toggle { display: inline-block; }
+body.narrow #sidebar, body.narrow #split-sidebar { display: none; }
+body.narrow.list-open #sidebar {
+  display: block; position: absolute; top: 0; bottom: 0; left: 0; z-index: 30; width: 280px !important;
+  border-right: 1px solid var(--line-strong);
+}
 button, .button {
   font: inherit; padding: var(--s1) var(--s3); border: 1px solid var(--line-strong); border-radius: var(--radius);
   background: var(--surface); color: var(--text); cursor: pointer; text-decoration: none; display: inline-block;
