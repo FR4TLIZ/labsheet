@@ -2,13 +2,14 @@
 
 ![LabSheet demo: loading the synthetic samples, checking a Review value against the page, confirming an OK value, confirming a Critical value with a reason, the warning for hidden instructions, and the before/after sheet exported to XLSX](docs/demo.gif)
 
-Built by Kacper Powolny ([GitHub](https://github.com/FR4TLIZ) · [LinkedIn](https://www.linkedin.com/in/kacper-powolny-1618b4390/))
+LabSheet is a working prototype, built and tested on synthetic data only. It reads lab results
+from PDFs, scans and phone photos into structured values, with units converted to one canonical
+unit per parameter. Every value is checked by plain code (it must be found in the document, be
+plausible, and match a second model's reading), and anything uncertain goes to a human reviewer
+in a keyboard-driven screen. Reviewed results from two visits become a before/after sheet
+exported to CSV or XLSX.
 
-LabSheet reads lab results from PDFs, scans and phone photos into structured values, with units
-converted to one canonical unit per parameter. Every value is checked by plain code (it must be
-found in the document, be plausible, and match a second model's reading), and anything uncertain
-goes to a human reviewer in a keyboard-driven screen. Reviewed results from two visits become a
-before/after sheet exported to CSV or XLSX.
+Built by Kacper Powolny ([GitHub](https://github.com/FR4TLIZ) · [LinkedIn](https://www.linkedin.com/in/kacper-powolny-1618b4390/))
 
 All data in this repository is synthetic. The tool extracts and checks values; it does not
 interpret results medically and writes nothing to patients.
@@ -159,6 +160,19 @@ In production the model could run locally, so that data never leaves the clinic.
 - No login, roles or encryption at rest: a local, single-user tool.
 - Prolactin is never converted between ng/ml and mIU/l (the factor depends on the assay);
   a before/after pair in different units is marked `UNIT_MISMATCH` instead.
+
+## From prototype to production
+
+A version for real use in a clinic would need more than this prototype has:
+
+- The report formats of the labs the clinic actually works with, and an evaluation on those
+  reports with a doctor checking the results.
+- Integration with the clinic's systems, so reports arrive by themselves instead of being uploaded
+  by hand.
+- Login, roles and permissions for staff, so it is clear who may confirm or correct what.
+- Deployment that follows the rules for medical data: GDPR (RODO), hosting in the EU, a data
+  processing agreement with the model provider and a defined data retention period.
+- Monitoring of reading quality on real data, so a drop in accuracy is noticed early.
 
 ## Next steps
 

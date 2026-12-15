@@ -381,7 +381,11 @@ def test_readme_and_security_use_the_display_name():
     from tests.conftest import ROOT
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert readme.startswith("# LabSheet\n\nBuilt by Kacper Powolny (")
+    # The name, the demo GIF under it, then the first sentence says what the project is.
+    assert readme.startswith("# LabSheet\n\n![LabSheet demo")
+    first = readme.split("\n\n")[2]
+    assert first.startswith("LabSheet is a working prototype, built and tested on synthetic data only.")
+    assert "\nBuilt by Kacper Powolny (" in readme
     assert "https://github.com/FR4TLIZ" in readme and "https://www.linkedin.com/in/kacper-powolny-1618b4390/" in readme
     assert "uv run labsheet serve" in readme  # the command name does not change
     assert (ROOT / "SECURITY.md").read_text(encoding="utf-8").splitlines()[2].startswith("LabSheet ")
