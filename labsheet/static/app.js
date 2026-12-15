@@ -190,16 +190,8 @@ async function openDoc(id, keepSel) {
   // The legend describes the key, not the button state; only the kind of document changes it.
   $("key-a").textContent = doc.warning ? "confirm visible values (after the check above)" : "confirm visible OK values";
   renderWarning(doc.warning);
-  const nav = $("page-nav");
-  nav.replaceChildren();
-  if (doc.pages > 1) {
-    for (let p = 1; p <= doc.pages; p++) {
-      const b = el("button", `Page ${p}`);
-      b.type = "button";
-      b.addEventListener("click", () => showPage(p));
-      nav.append(b);
-    }
-  }
+  $("page-nav").hidden = doc.pages <= 1;  // one page: no page navigation
+  $("page-count").textContent = `/ ${doc.pages}`;
   renderTable();
   select(state.sel);
 }
@@ -287,13 +279,50 @@ function renderHiddenBoxes() {
   }
 }
 
+// Page navigation like on web pages: ‹  2 / 6  ›. The counter always shows the page on screen.
+function updatePager() {
+  const pages = state.doc ? state.doc.pages : 1;
+  $("page-input").value = String(state.page);
+  $("page-prev").disabled = state.page <= 1;
+  $("page-next").disabled = state.page >= pages;
+}
+
+function goToPage(n) {
+  if (!state.doc) return;
+  const target = Math.min(state.doc.pages, Math.max(1, Math.round(n)));
+  if (Number.isFinite(target)) showPage(target);
+  updatePager();
+}
+
+$("page-prev").addEventListener("click", () => goToPage(state.page - 1));
+$("page-next").addEventListener("click", () => goToPage(state.page + 1));
+$("page-input").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") {
+    ev.preventDefault();
+    const n = parseInt(ev.target.value, 10);
+    if (Number.isFinite(n)) goToPage(n); else updatePager();
+    ev.target.select();
+  } else if (ev.key === "Escape") {
+    ev.preventDefault();
+    updatePager();
+    ev.target.blur();
+  }
+});
+$("page-input").addEventListener("blur", updatePager);
+// PageUp / PageDown as an extra when the preview has focus; everything also works with the mouse.
+$("page-scroll").addEventListener("keydown", (ev) => {
+  if (ev.key === "PageDown") { ev.preventDefault(); goToPage(state.page + 1); }
+  else if (ev.key === "PageUp") { ev.preventDefault(); goToPage(state.page - 1); }
+});
+
 function showPage(n) {
-  if (state.page === n && $("page-img").dataset.doc === state.doc.id) { renderHiddenBoxes(); return; }
+  if (state.page === n && $("page-img").dataset.doc === state.doc.id) { renderHiddenBoxes(); updatePager(); return; }
   state.page = n;
   const img = $("page-img");
   img.dataset.doc = state.doc.id;
   img.src = `/api/documents/${encodeURIComponent(state.doc.id)}/pages/${n}`;
   renderHiddenBoxes();
+  updatePager();
 }
 
 // ---------------------------------------------------------------- value filter
@@ -1016,6 +1045,7 @@ function centerOn(fx, fy, smooth = false) {
 function zoomToValue() {
   const m = state.doc && state.doc.measurements[state.order[state.sel]];
   if (!m || !m.bbox) { message("The selected value has no position on the page to zoom to.", "info"); return; }
+  showPage(m.page || 1);  // the value may be on another page than the one on screen
   setZoom(ZOOM_VALUE);
   const [x0, y0, x1, y1] = m.bbox;
   centerOn((x0 + x1) / 2, (y0 + y1) / 2);

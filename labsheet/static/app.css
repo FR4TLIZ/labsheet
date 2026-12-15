@@ -128,7 +128,14 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 }
 #page-tools .spacer { flex: 1 1 0; min-width: 0; }
 #page-tools button { flex: none; padding: 0 var(--s2); font-size: 12px; line-height: 20px; }
-#page-nav { display: flex; gap: var(--s1); }
+#page-nav { display: flex; align-items: center; gap: var(--s1); flex: none; }
+#page-nav[hidden] { display: none; }
+#page-nav button { display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--s1); min-width: 24px; }
+#page-input {
+  width: 3ch; box-sizing: content-box; padding: 0 var(--s1); text-align: center; font: inherit; font-size: 12px;
+  font-variant-numeric: tabular-nums; border: 1px solid var(--line-strong); border-radius: var(--radius); line-height: 20px;
+}
+#page-count { font-variant-numeric: tabular-nums; color: var(--text-muted); }
 #zoom-level { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; font-size: 12px; }
 /* Full-screen preview: the page panel covers the window */
 #page-wrap.fullscreen { position: fixed; inset: 0; z-index: 50; width: auto !important; }

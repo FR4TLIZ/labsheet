@@ -81,6 +81,24 @@ def live(synthetic, tmp_path_factory):
     docs = {name: process_file(out / t.source_file, cfg, FakeExtractor(t, alter=alter), PASSES)
             for name, t, alter in (("text", text, None), ("photo", photo, None), ("mixed", mixed, make_critical),
                                    ("flagged", flagged, None))}
+
+    # A three-page document: the text PDF three times, values spread over the pages.
+    import pypdfium2 as pdfium
+
+    src = pdfium.PdfDocument(str(out / text.source_file))
+    multi = pdfium.PdfDocument.new()
+    for _ in range(3):
+        multi.import_pages(src)
+    multi_path = work.parent / "multi-page.pdf"
+    multi.save(str(multi_path))
+
+    def spread(_pass, rows):
+        for i, r in enumerate(rows):
+            r.page = i % 3 + 1
+        return rows
+
+    docs["multi"] = process_file(multi_path, cfg, FakeExtractor(text, alter=spread), PASSES,
+                                 display_name="multi-page.pdf")
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -1092,3 +1110,86 @@ def test_canonical_is_the_last_column_to_narrow(browser, live):
     printed = width_of(page, "#values th.c-printed")
     lines = [v["lines"] for v in canonical_layout(page)]
     assert max(lines) == 1 or printed <= 48 + 1  # Canonical wraps only once As printed is at its minimum
+
+
+# ---------------------------------------------------------------------------- page navigation
+
+
+def pager(page) -> dict:
+    return page.evaluate("""() => ({hidden: document.getElementById('page-nav').hidden,
+        value: document.getElementById('page-input').value, count: document.getElementById('page-count').textContent,
+        prev: document.getElementById('page-prev').disabled, next: document.getElementById('page-next').disabled,
+        src: document.getElementById('page-img').getAttribute('src')})""")
+
+
+def go_to(page, n: int):
+    page.evaluate(f"() => goToPage({n})")
+    page.wait_for_timeout(100)
+
+
+def test_page_navigation_is_hidden_for_one_page(browser, live):
+    page = open_doc(browser, live, "text")
+    assert pager(page)["hidden"] is True and page.is_hidden("#page-nav")
+
+
+def test_arrows_switch_pages_and_are_disabled_at_the_ends(browser, live):
+    page = open_doc(browser, live, "multi")
+    assert page.is_visible("#page-nav") and pager(page)["count"] == "/ 3"
+    assert page.get_attribute("#page-prev", "aria-label") == "Previous page" == page.get_attribute("#page-prev", "title")
+    assert page.get_attribute("#page-next", "aria-label") == "Next page" == page.get_attribute("#page-next", "title")
+    go_to(page, 1)
+    p = pager(page)
+    assert p["value"] == "1" and p["prev"] and not p["next"] and p["src"].endswith("/pages/1")
+    page.click("#page-next")
+    p = pager(page)
+    assert p["value"] == "2" and not p["prev"] and not p["next"] and p["src"].endswith("/pages/2")
+    page.click("#page-next")
+    p = pager(page)
+    assert p["value"] == "3" and p["next"] and p["src"].endswith("/pages/3")
+    page.click("#page-prev")
+    assert pager(page)["value"] == "2"
+
+
+def test_typing_a_page_number(browser, live):
+    page = open_doc(browser, live, "multi")
+    page.fill("#page-input", "3")
+    page.press("#page-input", "Enter")
+    assert pager(page)["value"] == "3" and pager(page)["src"].endswith("/pages/3")
+    page.fill("#page-input", "9")  # out of range: the last page
+    page.press("#page-input", "Enter")
+    assert pager(page)["value"] == "3"
+    page.fill("#page-input", "abc")  # not a number: back to the current page
+    page.press("#page-input", "Enter")
+    assert pager(page)["value"] == "3"
+    page.fill("#page-input", "1")
+    page.press("#page-input", "Enter")
+    assert pager(page)["value"] == "1" and pager(page)["prev"]
+
+
+def test_row_click_and_zoom_to_value_update_the_counter(browser, live):
+    _, docs = live
+    doc = docs["multi"]
+    page = open_doc(browser, live, "multi")
+    page.keyboard.press("Escape")
+    pages = page.evaluate("() => state.order.map(i => state.doc.measurements[i].page)")
+    on_page = {n: pages.index(n) for n in (1, 2, 3)}
+    rows = page.locator("#values tbody tr[data-pos]")
+    rows.nth(on_page[2]).click()
+    assert pager(page)["value"] == "2" and pager(page)["src"].endswith("/pages/2")
+    go_to(page, 1)  # look at another page, then jump back to the selected value
+    rows.nth(on_page[3]).click()
+    go_to(page, 1)
+    page.click("#zoom-value")
+    page.wait_for_timeout(200)
+    assert pager(page)["value"] == "3" and pager(page)["src"].endswith("/pages/3")
+    assert zoom(page) == pytest.approx(2.5) and doc.pages == 3
+
+
+def test_page_keys_work_when_the_preview_has_focus(browser, live):
+    page = open_doc(browser, live, "multi")
+    go_to(page, 1)
+    page.focus("#page-scroll")
+    page.keyboard.press("PageDown")
+    assert pager(page)["value"] == "2"
+    page.keyboard.press("PageUp")
+    assert pager(page)["value"] == "1"

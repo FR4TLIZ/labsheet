@@ -52,7 +52,16 @@
     <div id="page-wrap">
       <div id="fs-bar" aria-live="polite"></div>
       <div id="page-tools">
-        <div id="page-nav"></div>
+        <div id="page-nav" class="pager" hidden>
+          <button id="page-prev" type="button" aria-label="Previous page" title="Previous page">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <input id="page-input" type="text" inputmode="numeric" autocomplete="off" aria-label="Page number" title="Type a page number and press Enter">
+          <span id="page-count">/ 1</span>
+          <button id="page-next" type="button" aria-label="Next page" title="Next page">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M4.5 2.5 8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
         <span class="spacer"></span>
         <button id="zoom-out" type="button" title="Zoom out (-)">−</button>
         <span id="zoom-level" aria-live="polite">100%</span>
@@ -61,7 +70,7 @@
         <button id="zoom-value" type="button" title="Zoom to the selected value (Z)">Zoom to value</button>
         <button id="fullscreen" type="button" title="Show the page on the whole window (F)">Full screen</button>
       </div>
-      <div id="page-scroll">
+      <div id="page-scroll" tabindex="0" aria-label="Document page preview">
         <div id="page">
           <img id="page-img" alt="Document page" draggable="false">
           <div id="bbox"></div>
