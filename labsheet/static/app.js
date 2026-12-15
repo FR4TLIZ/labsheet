@@ -2,7 +2,7 @@
 // Review UI. Every string from documents or the model is inserted with textContent, never innerHTML.
 
 // ack: the reviewer ticked "I have checked this document against the original" (flagged documents only).
-const state = { csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false, ack: false, zoom: 1,
+const state = { pinned: null, csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false, ack: false, zoom: 1,
   // The value filter stays when another document is opened, to go through e.g. only Review values.
   filter: { statuses: new Set(), query: "" },
   listFilter: { query: "", toggles: new Set() } };
@@ -331,6 +331,7 @@ const FILTER_STATUSES = ["critical", "needs_review", "auto_ok", "confirmed", "co
 const filterActive = () => state.filter.statuses.size > 0 || state.filter.query.trim() !== "";
 
 function matches(idx) {
+  if (idx === state.pinned) return true;  // the row whose status Enter just changed stays in view
   const m = state.doc.measurements[idx];
   const f = state.filter;
   if (f.statuses.size && !f.statuses.has(m.status)) return false;
@@ -370,6 +371,7 @@ function renderFilters() {
 }
 
 function applyFilter() {
+  state.pinned = null;
   applyFilterRows();
   select(state.sel);
 }
@@ -469,7 +471,13 @@ function renderTable() {
       actions.append(undo);
     }
     tr.append(actions);
-    tr.addEventListener("click", () => select(pos));
+    tr.addEventListener("click", () => {
+      if (state.pinned !== null && state.pinned !== undefined && state.order[pos] !== state.pinned) {
+        state.pinned = null;
+        applyFilterRows();
+      }
+      select(pos);
+    });
     tbody.append(tr);
   });
   fitStatusColumn();
@@ -787,7 +795,8 @@ function paramCell(name, sub) {
 const rowAt = (pos) => $("values").tBodies[0].querySelector(`tr[data-pos="${pos}"]`);
 
 // Select the visible row at `pos`, or the next visible one after it (or the last visible one).
-function select(pos) {
+function select(pos, opts = {}) {
+  const scroll = opts.scroll !== false;
   const tbody = $("values").tBodies[0];
   for (const r of tbody.querySelectorAll("tr.reason")) r.remove();
   const visible = visiblePositions();
@@ -813,7 +822,7 @@ function select(pos) {
     tr.append(td);
     row.after(tr);
   }
-  if (row) (row.nextElementSibling && row.nextElementSibling.classList.contains("reason")
+  if (row && scroll) (row.nextElementSibling && row.nextElementSibling.classList.contains("reason")
     ? row.nextElementSibling : row).scrollIntoView({ block: "nearest" });
   const m = state.doc.measurements[state.order[state.sel]];
   showPage(m.page || 1);
@@ -827,7 +836,8 @@ function select(pos) {
     box.style.width = `${(x1 - x0 + 2 * pad) * 100}%`;
     box.style.height = `${(y1 - y0 + 2 * pad) * 100}%`;
     box.style.display = "block";
-    if (state.zoom > 1) centerOn((x0 + x1) / 2, (y0 + y1) / 2, true);  // keep the zoom, glide to the box
+    if (!scroll) { /* the same value stays selected: leave every view where it is */ }
+    else if (state.zoom > 1) centerOn((x0 + x1) / 2, (y0 + y1) / 2, true);  // keep the zoom, glide to the box
     else {
       const scroller = $("page-scroll");
       const target = y0 * $("page-img").clientHeight - scroller.clientHeight / 3;
@@ -838,10 +848,40 @@ function select(pos) {
   }
 }
 
-async function confirmSelected() {
+// Enter toggles the confirmation of the selected value: Confirm, and Enter again undoes it.
+// The selection stays on the same row and nothing scrolls. It uses the same endpoints as the
+// buttons, so the server applies the same rules (flag acknowledgement is recorded, nothing is skipped).
+async function toggleSelected() {
   const idx = state.order[state.sel];
-  await api(`/api/documents/${state.doc.id}/measurements/${idx}/confirm${ackQuery()}`, { method: "POST" });
-  await refreshAfterChange(state.sel + 1);
+  if (idx === undefined || !visiblePositions().includes(state.sel)) return;
+  const m = state.doc.measurements[idx];
+  if (m.status === "corrected") {
+    message("This value was corrected by hand; press U to undo the correction.", "info");
+    return;
+  }
+  const action = m.status === "confirmed" ? "undo" : `confirm${ackQuery()}`;
+  await api(`/api/documents/${state.doc.id}/measurements/${idx}/${action}`, { method: "POST" });
+  await refreshInPlace(idx);
+}
+
+// Re-render after a change to one value without moving the selection or any scroll position.
+async function refreshInPlace(idx) {
+  const panel = $("panel");
+  const scroller = $("page-scroll");
+  const keep = { panel: panel.scrollTop, doc: document.scrollingElement.scrollTop,
+    left: scroller.scrollLeft, top: scroller.scrollTop, sel: state.sel };
+  const doc = await api(`/api/documents/${encodeURIComponent(state.doc.id)}`);
+  const order = state.order.slice();
+  state.doc = doc;
+  state.order = order;
+  state.pinned = idx;
+  renderTable();
+  select(keep.sel, { scroll: false });
+  panel.scrollTop = keep.panel;
+  document.scrollingElement.scrollTop = keep.doc;
+  scroller.scrollLeft = keep.left;
+  scroller.scrollTop = keep.top;
+  updateListCounts(doc);
 }
 
 // Nothing to confirm in bulk: say why (Critical values are only confirmed one by one).
@@ -963,6 +1003,18 @@ function startEdit() {
 
 // Arrow keys move between visible rows only.
 function move(delta) {
+  if (state.pinned !== null && state.pinned !== undefined) {
+    // Moving on: the pinned row follows the filter again.
+    const keep = state.sel;
+    state.pinned = null;
+    applyFilterRows();
+    const visible = visiblePositions();
+    const after = visible.filter((p) => (delta > 0 ? p > keep : p < keep));
+    if (after.length) select(delta > 0 ? after[0] : after[after.length - 1]);
+    else if (visible.length) select(visible.includes(keep) ? keep : visible[0]);
+    else select(0);
+    return;
+  }
   const visible = visiblePositions();
   if (!visible.length) return;
   const i = visible.indexOf(state.sel);
@@ -984,7 +1036,12 @@ document.addEventListener("keydown", async (ev) => {
       else clearFilters();
     }
     else if (ev.key === "f" || ev.key === "F") { ev.preventDefault(); toggleFullscreen(); }
-    else if (ev.key === "Enter") { ev.preventDefault(); await confirmSelected(); }
+    else if (ev.key === "Enter") {
+      // Enter on a focused button (a filter, Undo, Shortcuts...) only presses that button.
+      if (ev.target && ev.target.closest && ev.target.closest("button, a, label")) return;
+      ev.preventDefault();
+      await toggleSelected();
+    }
     else if (ev.key === "e" || ev.key === "E") { ev.preventDefault(); startEdit(); }
     else if (ev.key === "u" || ev.key === "U") { ev.preventDefault(); await undoSelected(); }
     else if (ev.key === "+" || ev.key === "=") { ev.preventDefault(); setZoom(state.zoom + ZOOM_STEP); }

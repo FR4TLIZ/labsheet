@@ -1258,3 +1258,66 @@ def test_toolbar_switches_to_icons_before_wrapping(browser, live):
             assert not any(st["labels"]), st
         page.context.close()
     assert any(labels for _, labels, _ in seen) and any(not labels for _, labels, _ in seen)
+
+
+# ---------------------------------------------------------------------------- Enter toggles in place
+
+
+def selection(page) -> dict:
+    return page.evaluate("""() => { const r = document.querySelector('#values tbody tr.selected');
+        return {pos: r && r.dataset.pos, status: r && r.querySelector('td.c-status').innerText.trim(),
+                visible: r && !r.hidden, panel: document.getElementById('panel').scrollTop,
+                doc: document.scrollingElement.scrollTop, active: document.activeElement.tagName}; }""")
+
+
+def test_enter_toggles_confirmation_without_moving(browser, live):
+    _, docs = live
+    page = open_doc(browser, live, "mixed", height=600)  # short window: the table scrolls
+    page.keyboard.press("Escape")
+    for _ in range(6):
+        page.keyboard.press("ArrowDown")
+    page.wait_for_timeout(300)
+    before = selection(page)
+    assert before["status"] in ("OK", "Review", "Critical")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(400)
+    after = selection(page)
+    assert after["status"] == "Confirmed"
+    assert (after["pos"], after["panel"], after["doc"], after["active"]) == (before["pos"], before["panel"], before["doc"], before["active"])
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(400)
+    again = selection(page)
+    assert again["status"] == before["status"]
+    assert (again["pos"], again["panel"], again["doc"]) == (before["pos"], before["panel"], before["doc"])
+    assert "confirmed" not in api_statuses(page, docs["mixed"].id)
+
+
+def test_enter_keeps_the_row_visible_under_a_status_filter(browser, live):
+    page = open_doc(browser, live, "mixed")
+    page.keyboard.press("Escape")
+    press_toggle(page, "Review")
+    page.locator("body").click(position={"x": 5, "y": 5})  # leave the toggle button
+    before = selection(page)
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(400)
+    after = selection(page)
+    assert after["status"] == "Confirmed" and after["visible"] and after["pos"] == before["pos"]
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(400)
+    assert selection(page)["status"] == "Review"
+
+
+def test_enter_in_fields_and_on_buttons_confirms_nothing(browser, live):
+    _, docs = live
+    page = open_doc(browser, live, "multi")
+    statuses = api_statuses(page, docs["multi"].id)
+    page.fill("#page-input", "2")
+    page.press("#page-input", "Enter")
+    assert pager(page)["value"] == "2"
+    page.click("#value-search")
+    page.keyboard.press("Enter")
+    page.focus("#status-filters .toggle >> nth=2")
+    page.keyboard.press("Enter")  # presses the toggle, nothing else
+    page.wait_for_timeout(300)
+    assert api_statuses(page, docs["multi"].id) == statuses
+    assert any(toggles(page).values())
