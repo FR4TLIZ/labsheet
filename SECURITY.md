@@ -105,6 +105,13 @@ protection as every other cell. Undoing a decision needs no reason and is a new 
 `test_confirm_correct_and_audit_chain`, `test_critical_confirm_without_a_valid_reason_is_rejected`,
 `test_tampering_with_a_reason_breaks_the_audit_chain`, `test_export_puts_the_reason_in_review_note_without_formulas`.
 
+The guided tour works on a server-side copy of the sample results with its own audit log, created by
+`POST /api/tour/start` (CSRF-protected, one copy at a time, removed by `POST /api/tour/end` and at
+server start), so a person can practise without touching real documents or the real `audit.jsonl`.
+The copy is reached only through a random session id sent in a header, its path never leaves the
+server, and uploads (the only step that calls the model) are refused inside it.
+*Tests:* `tests/test_tour_sandbox.py`.
+
 ### 7. API cost and abuse
 
 A per-run limit on API calls and on spend in PLN (`limits` in `config.yaml`); calls in flight

@@ -11,7 +11,9 @@ import secrets
 import shutil
 import tempfile
 import threading
+from contextvars import ContextVar
 from pathlib import Path
+from typing import NamedTuple
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -28,6 +30,36 @@ from labsheet.signals import STATUS_ORDER, computed_status
 STATIC = Path(__file__).resolve().parent / "static"
 # Extraction results of the synthetic documents in data/examples, so the demo works without API calls.
 SAMPLES = Path(__file__).resolve().parent.parent / "data" / "examples" / "results"
+# The extra document of the guided tour (two pages, a Critical value), see scripts/build_tour_sample.py.
+TOUR_SAMPLES = Path(__file__).resolve().parent.parent / "data" / "examples" / "tour" / "results"
+TOUR_ID = re.compile(r"^[0-9a-f]{16}$")
+
+
+class Scope(NamedTuple):
+    """Where one request reads and writes: the real work directory, or the tour sandbox."""
+
+    cfg: dict
+    work: Path
+    audit: Path
+
+
+def copy_results(src_dir: Path, dest: Path) -> list[str]:
+    """Copy stored results (document.json and page images only) into a work directory."""
+    copied = []
+    if not src_dir.is_dir():
+        return copied
+    for src in sorted(src_dir.iterdir()):
+        if not (src.is_dir() and DOC_ID.fullmatch(src.name) and (src / "document.json").is_file()):
+            continue
+        target = dest / src.name
+        if target.exists():
+            continue
+        target.mkdir(parents=True)
+        for f in src.iterdir():
+            if f.name == "document.json" or re.fullmatch(r"page-\d+\.png", f.name):
+                shutil.copyfile(f, target / f.name)
+        copied.append(src.name)
+    return copied
 DOC_ID = re.compile(r"^[0-9a-f]{12}$")
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -83,13 +115,50 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
     audit_path = Path(cfg["paths"]["audit_log"])
     d = load_dictionary()
 
+    # Tour sandbox: a throw-away copy of the sample results with its own audit log. Requests that carry
+    # the X-Tour-Session header of the active sandbox use it instead of the real work directory, through
+    # the same endpoints and rules. At most one sandbox exists; leftovers are removed at start-up.
+    base_scope = Scope(cfg, work, audit_path)
+    scope_var: ContextVar[Scope | None] = ContextVar("labsheet_scope", default=None)
+    tour_root = work / "tour"
+    tour_lock = threading.Lock()
+    tour: dict = {"active": None}  # {"id", "root", "scope"}
+    if tour_root.exists():
+        shutil.rmtree(tour_root, ignore_errors=True)
+
+    def sc() -> Scope:
+        return scope_var.get() or base_scope
+
+    def in_tour() -> bool:
+        return scope_var.get() is not None
+
+    def remove_sandbox() -> None:
+        active = tour["active"]
+        tour["active"] = None
+        if active:
+            shutil.rmtree(active["root"], ignore_errors=True)
+        if tour_root.exists() and not any(tour_root.iterdir()):
+            tour_root.rmdir()  # leave data/work exactly as it was
+
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
         if request.method not in ("GET", "HEAD"):
             sent = request.headers.get("x-csrf-token", "")
             if not hmac.compare_digest(sent, csrf_token):
                 return JSONResponse({"detail": "Missing or invalid CSRF token."}, status_code=403)
-        response = await call_next(request)
+        token = None
+        session = request.headers.get("x-tour-session")
+        if session is not None and request.url.path != "/api/tour/end":
+            with tour_lock:
+                active = tour["active"]
+            if not (active and TOUR_ID.fullmatch(session) and hmac.compare_digest(session, active["id"])):
+                return JSONResponse({"detail": "The tour workspace has ended."}, status_code=409)
+            token = scope_var.set(active["scope"])
+        try:
+            response = await call_next(request)
+        finally:
+            if token is not None:
+                scope_var.reset(token)
         response.headers["Content-Security-Policy"] = CSP
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -101,7 +170,7 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
         if not DOC_ID.fullmatch(doc_id):
             raise HTTPException(404, "Unknown document.")
         try:
-            return load_document(doc_id, cfg)
+            return load_document(doc_id, sc().cfg)
         except FileNotFoundError:
             raise HTTPException(404, "Unknown document.") from None
 
@@ -127,7 +196,7 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
     @app.get("/api/documents")
     def documents():
         out = []
-        for doc in list_documents(cfg):
+        for doc in list_documents(sc().cfg):
             counts: dict[str, int] = {}
             for m in doc.measurements:
                 counts[m.status] = counts.get(m.status, 0) + 1
@@ -152,7 +221,7 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
         doc = doc_or_404(doc_id)
         if not 1 <= number <= doc.pages:
             raise HTTPException(404)
-        path = work / doc_id / f"page-{number}.png"
+        path = sc().work / doc_id / f"page-{number}.png"
         if not path.exists():
             raise HTTPException(404)
         return FileResponse(path, media_type="image/png")
@@ -179,9 +248,9 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
             if note is not None:
                 m.review_note = note
             new = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
-            save_document(doc, cfg)
+            save_document(doc, sc().cfg)
             extra = {**(flag_record(doc, acknowledged) or {}), **({"reason": note} if note is not None else {})}
-            audit.append(audit_path, action, doc_id, index, m.raw_name, old, new, extra or None)
+            audit.append(sc().audit, action, doc_id, index, m.raw_name, old, new, extra or None)
             return m.model_dump(mode="json")
 
     @app.post("/api/documents/{doc_id}/measurements/{index}/confirm")
@@ -234,11 +303,11 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
                 m.status = "confirmed"
                 m.flag_acknowledged = True
                 changed.append(i)
-                audit.append(audit_path, "confirm_all_flagged", doc_id, i, m.raw_name, old,
+                audit.append(sc().audit, "confirm_all_flagged", doc_id, i, m.raw_name, old,
                              {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": "confirmed"},
                              {**flag_record(doc, True), "batch": batch})
             doc.last_bulk = {"id": batch, "indices": changed} if changed else None
-            save_document(doc, cfg)
+            save_document(doc, sc().cfg)
             return {"confirmed": changed, "batch": doc.last_bulk["id"] if changed else None,
                     "skipped_critical": skipped_critical}
 
@@ -254,12 +323,12 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
                 if m.status == "auto_ok" and (wanted is None or i in wanted):
                     m.status = "confirmed"
                     changed.append(i)
-                    audit.append(audit_path, "confirm_auto_ok", doc_id, i, m.raw_name,
+                    audit.append(sc().audit, "confirm_auto_ok", doc_id, i, m.raw_name,
                                  {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": "auto_ok"},
                                  {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": "confirmed"},
                                  {"batch": batch})
             doc.last_bulk = {"id": batch, "indices": changed} if changed else None
-            save_document(doc, cfg)
+            save_document(doc, sc().cfg)
             return {"confirmed": changed, "batch": doc.last_bulk["id"] if changed else None}
 
     def undo_one(doc: Document, i: int, batch: str | None = None) -> str:
@@ -279,7 +348,7 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
         m.review_note = None  # undo needs no reason; the old one stays in the audit log
         m.status = computed_status(m, doc, d)
         new = {"value_raw": m.value_raw, "unit_raw": m.unit_raw, "status": m.status}
-        audit.append(audit_path, action, doc.id, i, m.raw_name, old, new, {"batch": batch} if batch else None)
+        audit.append(sc().audit, action, doc.id, i, m.raw_name, old, new, {"batch": batch} if batch else None)
         return action
 
     @app.post("/api/documents/{doc_id}/measurements/{index}/undo")
@@ -292,7 +361,7 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
             if doc.last_bulk and index in doc.last_bulk["indices"]:
                 rest = [i for i in doc.last_bulk["indices"] if i != index]
                 doc.last_bulk = {"id": doc.last_bulk["id"], "indices": rest} if rest else None
-            save_document(doc, cfg)
+            save_document(doc, sc().cfg)
             return {"action": action, "measurement": doc.measurements[index].model_dump(mode="json")}
 
     @app.post("/api/documents/{doc_id}/undo-bulk")
@@ -306,7 +375,7 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
             for i in undone:
                 undo_one(doc, i, body.batch)
             doc.last_bulk = None
-            save_document(doc, cfg)
+            save_document(doc, sc().cfg)
             return {"undone": undone}
 
     def comparison(before: str, after: str) -> dict:
@@ -339,23 +408,41 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
     @app.post("/api/samples")
     def load_samples():
         """Copy the stored sample results into the work directory (no parsing, no model calls)."""
-        loaded = []
-        if SAMPLES.is_dir():
-            for src in sorted(SAMPLES.iterdir()):
-                if not (src.is_dir() and DOC_ID.fullmatch(src.name) and (src / "document.json").is_file()):
-                    continue
-                dest = work / src.name
-                if dest.exists():
-                    continue
-                dest.mkdir(parents=True)
-                for f in src.iterdir():
-                    if f.name == "document.json" or re.fullmatch(r"page-\d+\.png", f.name):
-                        shutil.copyfile(f, dest / f.name)
-                loaded.append(src.name)
-        return {"loaded": loaded}
+        if in_tour():
+            raise HTTPException(409, "Sample documents are already loaded in the tour.")
+        return {"loaded": copy_results(SAMPLES, work)}
+
+    @app.post("/api/tour/start")
+    def tour_start():
+        """Create the tour sandbox: a copy of the sample results with its own audit log."""
+        with tour_lock:
+            remove_sandbox()  # at most one sandbox at a time
+            tour_id = secrets.token_hex(8)
+            root = tour_root / tour_id
+            sandbox_work = root / "work"
+            sandbox_work.mkdir(parents=True)
+            copy_results(SAMPLES, sandbox_work)
+            copy_results(TOUR_SAMPLES, sandbox_work)
+            scope_cfg = {**cfg, "paths": {**cfg["paths"], "work_dir": str(sandbox_work),
+                                          "audit_log": str(root / "audit.jsonl")}}
+            tour["active"] = {"id": tour_id, "root": root,
+                              "scope": Scope(scope_cfg, sandbox_work, root / "audit.jsonl")}
+        return {"id": tour_id}
+
+    @app.post("/api/tour/end")
+    def tour_end(request: Request):
+        """Remove the tour sandbox. Ending an already ended tour is not an error."""
+        session = request.headers.get("x-tour-session", "")
+        with tour_lock:
+            active = tour["active"]
+            if active and hmac.compare_digest(session, active["id"]):
+                remove_sandbox()
+        return {"ended": True}
 
     @app.post("/api/documents")
     async def upload(request: Request):
+        if in_tour():  # the tour never reads new files, so it never calls the model
+            raise HTTPException(409, "Uploading is not available during the tour.")
         if extractor_factory is None:
             raise HTTPException(503, "Uploads are disabled.")
         limit = int(cfg["input"]["max_file_mb"]) * 1024 * 1024
