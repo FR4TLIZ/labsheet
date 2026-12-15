@@ -315,3 +315,24 @@ before anything else was built on it, and test runs now check the exit code.
 
 Browser tests cover all three; server tests cover bulk confirmation of visible rows and the
 Critical exclusion. Tests: 237 passed, 1 skipped.
+
+## Layout and polish (done)
+
+One commit each: status labels never wrap (the Status column is measured from the longest label,
+also at 125% and 150% zoom) and no mid-word breaking anywhere except ellipsised parameter names;
+panels and columns are resized with the mouse (minimums, double click to fit, layout kept in
+localStorage with a safe fallback, Reset layout); Undo sits in a narrow actions column in the row;
+the table always fills the panel; the shortcut legend is fixed and the bulk button says
+"All values reviewed" (or hides) when nothing is left; document metadata stays on one line with
+the laboratory shortened, and the shortcuts moved under a Shortcuts button; the actions cell
+paints the row background; numbers stay with their units, units break only after a slash, and
+Reference then Unit are dropped before Canonical wraps or Parameter gets under 140 px; a
+full-screen page preview (F) with the selected value on top; the display name LabSheet with the
+author link in the UI, README and SECURITY.md.
+
+Found while taking the screenshots and fixed in separate commits: spaces around the metadata
+dots, and windows under 1100 CSS px (960 px, or 1280 px at 125%), where three panels did not fit:
+the document list now folds away behind a Documents button there, and Canonical is the last
+column to narrow.
+
+Tests: 280 passed, 1 skipped (browser tests run in real Chromium, including zoom 125% / 150%).

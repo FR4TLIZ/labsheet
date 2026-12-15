@@ -38,7 +38,7 @@ uv run labsheet generate --n 60      # synthetic set with ground truth in data/s
 uv run labsheet eval --configs opus_sonnet,opus_opus,sonnet_haiku   # report in reports/
 uv run labsheet serve --work data/work/eval/opus_sonnet             # review the evaluated set
 uv run labsheet audit verify         # check the audit log hash chain
-uv run pytest                        # 217 tests, no API calls
+uv run pytest                        # 280 tests, no API calls
 uv run playwright install chromium   # only if no Chromium is installed; the UI tests are skipped without one
 ```
 
