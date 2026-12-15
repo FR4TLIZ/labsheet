@@ -1,5 +1,7 @@
 # LabSheet
 
+![LabSheet demo: loading the synthetic samples, checking a Review value against the page, confirming an OK value, confirming a Critical value with a reason, the warning for hidden instructions, and the before/after sheet exported to XLSX](docs/demo.gif)
+
 Built by Kacper Powolny ([GitHub](https://github.com/FR4TLIZ) · [LinkedIn](https://www.linkedin.com/in/kacper-powolny-1618b4390/))
 
 LabSheet reads lab results from PDFs, scans and phone photos into structured values, with units
