@@ -242,16 +242,13 @@ def test_arrow_keys_keep_the_zoom_and_glide_to_the_new_box(browser, live):
     assert centre == pytest.approx([0.5, 0.5], abs=0.08)
 
 
-@pytest.mark.parametrize("width", [1280, 1440])
-def test_preview_toolbar_is_one_line(browser, live, width):
-    page = open_doc(browser, live, "text", width=width)
-    items = page.evaluate("""() => [...document.querySelectorAll('#page-tools button, #zoom-level')]
-        .filter(e => e.offsetParent !== null).map(e => { const r = e.getBoundingClientRect();
-        return {text: e.textContent, mid: (r.top + r.bottom) / 2, h: r.height}; })""")
-    labels = [i["text"] for i in items]
-    assert labels[-6:] == ["−", "100%", "+", "Fit", "Zoom to value", "Full screen"]
-    assert max(i["mid"] for i in items) - min(i["mid"] for i in items) < 2
-    assert max(i["h"] for i in items) < 26  # nothing wraps to a second line
+def test_preview_toolbar_groups_are_in_order(browser, live):
+    page = open_doc(browser, live, "multi", width=1440)
+    groups = page.evaluate("""() => [...document.querySelectorAll('#page-tools > *')].filter(g => g.offsetParent !== null)
+        .map(g => g.id || g.className)""")
+    assert groups == ["page-nav", "tool-group zoom-group", "tool-group view-group"]
+    zoom_items = page.locator(".zoom-group > *").all_inner_texts()
+    assert [t.strip() for t in zoom_items] == ["−", "100%", "+", "Fit"]
 
 
 # ---------------------------------------------------------------------------- review table columns
@@ -1193,3 +1190,71 @@ def test_page_keys_work_when_the_preview_has_focus(browser, live):
     assert pager(page)["value"] == "2"
     page.keyboard.press("PageUp")
     assert pager(page)["value"] == "1"
+
+
+# ---------------------------------------------------------------------------- preview toolbar fits its panel
+
+
+def page_with_preview(browser, live, which: str, preview: int, width: int = 1440, height: int = 900, scale: float = 1.0):
+    """A window whose page preview was dragged to `preview` px (the app clamps it to its limits)."""
+    import json
+
+    url, docs = live
+    context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=scale)
+    context.add_init_script(f"localStorage.setItem('labsheet.layout.v1', {json.dumps(json.dumps({'page': preview}))})")
+    page = context.new_page()
+    page.goto(url)
+    page.wait_for_selector("#doc-list li", state="attached")
+    if page.is_visible("#list-toggle"):
+        page.click("#list-toggle")
+    page.click(f"#doc-list li:has(.file:text-is('{docs[which].source_file}'))")
+    page.wait_for_function(f"() => document.querySelector('#doc-head .doc-title')?.textContent === '{docs[which].source_file}'")
+    page.wait_for_timeout(300)
+    return page
+
+
+def toolbar_state(page) -> dict:
+    return page.evaluate("""() => { const t = document.getElementById('page-tools');
+        const items = [...t.querySelectorAll('button, #zoom-level, #page-input, #page-count')].filter(e => e.offsetParent !== null);
+        const labels = [...t.querySelectorAll('.view-group .label')];
+        const mids = items.map(e => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; }).sort((a, b) => a - b);
+        let lines = mids.length ? 1 : 0;
+        for (let i = 1; i < mids.length; i++) if (mids[i] - mids[i - 1] > 6) lines += 1;
+        const tr = t.getBoundingClientRect();
+        return {overflow: t.scrollWidth - t.clientWidth,
+                cut: items.filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > tr.right + 0.5)
+                          .map(e => e.id || e.textContent),
+                ellipsis: items.some(e => getComputedStyle(e).textOverflow === 'ellipsis'),
+                labels: labels.map(l => l.offsetParent !== null), lines,
+                aria: [...t.querySelectorAll('.view-group button')].map(b => [b.getAttribute('aria-label'), b.title]),
+                wrap: document.getElementById('page-wrap').clientWidth}; }""")
+
+
+@pytest.mark.parametrize("scale, width, height", [(1.0, 1440, 900), (1.2, 1600, 900)])
+@pytest.mark.parametrize("preview", ["min", "mid", "max"])
+def test_preview_toolbar_never_overflows(browser, live, preview, scale, width, height):
+    size = {"min": 1, "mid": 420, "max": 5000}[preview]  # the app clamps to the minimum / maximum
+    page = page_with_preview(browser, live, "multi", size, width=width, height=height, scale=scale)
+    st = toolbar_state(page)
+    assert st["overflow"] <= 0 and st["cut"] == [] and not st["ellipsis"], st
+    assert all(a and t for a, t in st["aria"])  # icons always have a tooltip and a label for screen readers
+    if st["lines"] > 1:
+        assert not any(st["labels"]), st  # wrapping only after the buttons became icons
+    if preview == "max":
+        assert all(st["labels"]) and st["lines"] == 1, st
+    if preview == "min":
+        assert st["wrap"] == pytest.approx(240, abs=1)
+    page.context.close()
+
+
+def test_toolbar_switches_to_icons_before_wrapping(browser, live):
+    seen = []
+    for preview in range(240, 900, 20):
+        page = page_with_preview(browser, live, "multi", preview)
+        st = toolbar_state(page)
+        seen.append((st["wrap"], all(st["labels"]), st["lines"]))
+        assert st["overflow"] <= 0 and st["cut"] == [], st
+        if st["lines"] > 1:
+            assert not any(st["labels"]), st
+        page.context.close()
+    assert any(labels for _, labels, _ in seen) and any(not labels for _, labels, _ in seen)

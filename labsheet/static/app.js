@@ -1115,7 +1115,10 @@ function toggleFullscreen(on) {
   const show = on === undefined ? !wrap.classList.contains("fullscreen") : on;
   if (show === wrap.classList.contains("fullscreen")) return;
   wrap.classList.toggle("fullscreen", show);
-  $("fullscreen").textContent = show ? "Exit full screen" : "Full screen";
+  const label = show ? "Exit full screen" : "Full screen";
+  $("fullscreen").querySelector(".label").textContent = label;  // keep the icon
+  $("fullscreen").setAttribute("aria-label", label);
+  $("fullscreen").title = show ? "Back to the review (F or Esc)" : "Show the page on the whole window (F)";
   $("fullscreen").setAttribute("aria-pressed", String(show));
   updateFsBar();
   const m = state.doc && state.doc.measurements[state.order[state.sel]];

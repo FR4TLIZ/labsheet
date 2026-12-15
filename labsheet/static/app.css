@@ -64,7 +64,6 @@ header { white-space: nowrap; }
 header .button, header button { flex: none; }
 #list-toggle { display: none; }
 main { position: relative; }
-#page-tools { overflow-x: auto; }
 /* Narrow windows (under 1100 CSS px, e.g. 960 px or 1280 px at 125%): the document list folds away
    behind the Documents button and opens over the page; the tagline is dropped so nothing wraps. */
 @media (max-width: 1100px) { header .sub { display: none; } }
@@ -122,12 +121,23 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 #viewer, #compare { flex: 1; display: flex; min-width: 0; min-height: 0; }
 #viewer[hidden], #compare[hidden] { display: none; }
 #page-wrap { width: 38%; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--surface-page); }
+/* Preview toolbar: pages | zoom | view. It always fits the preview panel: when the panel is narrow,
+   "Zoom to value" and "Full screen" first become icons (with title and aria-label), and only then
+   do the groups wrap onto a second line. Never scrolled, never cut. */
+#page-wrap { container-type: inline-size; container-name: preview; }
 #page-tools {
-  flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s1); padding: var(--s1) var(--s2);
-  border-bottom: 1px solid var(--line); white-space: nowrap; font-size: 12px;
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); padding: var(--s1) var(--s2);
+  border-bottom: 1px solid var(--line); font-size: 12px;
 }
-#page-tools .spacer { flex: 1 1 0; min-width: 0; }
-#page-tools button { flex: none; padding: 0 var(--s2); font-size: 12px; line-height: 20px; }
+.tool-group { display: flex; flex: none; align-items: center; gap: var(--s1); white-space: nowrap; }
+.view-group { margin-left: auto; }
+#page-tools button { flex: none; display: inline-flex; align-items: center; gap: var(--s1); padding: 0 var(--s2);
+  font-size: 12px; line-height: 20px; min-height: 22px; }
+#page-tools button svg { flex: none; }
+@container preview (max-width: 520px) {
+  .view-group .label { display: none; }
+  .view-group button { padding: 0 var(--s1); min-width: 24px; justify-content: center; }
+}
 #page-nav { display: flex; align-items: center; gap: var(--s1); flex: none; }
 #page-nav[hidden] { display: none; }
 #page-nav button { display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--s1); min-width: 24px; }
