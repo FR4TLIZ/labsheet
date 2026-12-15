@@ -13,6 +13,14 @@ before/after sheet exported to CSV or XLSX.
 All data in this repository is synthetic. The tool extracts and checks values; it does not
 interpret results medically and writes nothing to patients.
 
+## Who sees what
+
+LabSheet is meant for clinic staff who check lab results before a doctor uses them. The statuses
+Critical and Review are signals for that person: they say "look at this value", not anything about
+the patient's health, and they are not written for patients. Nothing from LabSheet reaches a
+patient automatically. If a result were ever explained to a patient, the explanation would have to
+come from a doctor, in the doctor's own words.
+
 ![Review screen: values that need a look come first with their status, the selected value is boxed on the photographed page, and a confirmed value has Undo in its row](docs/review.png)
 
 ![Before/after sheet in canonical units with out-of-range notes from each lab's own reference range; export stays blocked until every value is reviewed](docs/compare.png)
