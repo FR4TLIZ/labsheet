@@ -220,6 +220,8 @@ td.status .pill { margin-right: 0; }
   padding: 0 var(--s2) var(--s2) var(--s4); font-size: 12px; color: var(--error-text); }
 #values tr.reason ul { margin: 0; padding-left: var(--s4); flex: 1; }
 #values .reason-body { display: flex; align-items: flex-start; gap: var(--s3); }
+/* Every cell, including the actions column, paints the row's background (selected, Critical). */
+#values tbody tr > td { background: inherit; }
 #values td.c-actions { text-align: right; padding-left: 0; }
 #values td.c-actions .undo { visibility: hidden; font-size: 12px; padding: 0 var(--s2); color: var(--text); }
 #values tbody tr.selected td.c-actions .undo, #values tbody tr:hover td.c-actions .undo { visibility: visible; }

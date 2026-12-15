@@ -868,3 +868,52 @@ def test_shortcuts_are_under_a_button(browser, live):
     page.mouse.click(5, 300)  # a click elsewhere closes it
     assert page.is_hidden("#keys")
     assert page.is_visible("#reset-layout")
+
+
+# ---------------------------------------------------------------------------- actions column is part of the row
+
+
+def pixel(page, x: float, y: float) -> tuple[int, int, int]:
+    import io
+
+    from PIL import Image
+
+    png = page.screenshot(clip={"x": x, "y": y, "width": 1, "height": 1})
+    return Image.open(io.BytesIO(png)).convert("RGB").getpixel((0, 0))
+
+
+def row_colours(page, row) -> tuple[tuple, tuple]:
+    """Colour of an empty spot in the Parameter cell and in the actions cell of a row."""
+    param = row.locator("td.c-param").bounding_box()
+    actions = row.locator("td.c-actions").bounding_box()
+    y = param["y"] + param["height"] - 3  # bottom padding: no text there
+    return pixel(page, param["x"] + param["width"] - 6, y), pixel(page, actions["x"] + 3, y)
+
+
+@pytest.mark.parametrize("width", [960, window_for_panel(700)])
+def test_actions_cell_has_the_row_background(browser, live, width):
+    page = open_doc(browser, live, "mixed", width=width)
+    page.keyboard.press("Escape")
+    rows = page.locator("#values tbody tr[data-pos]")
+    critical = page.locator("#values tbody tr.critical").first
+    page.mouse.move(0, 0)
+    page.locator("#value-search").focus()  # move the selection away from the Critical row
+    page.locator("#value-search").blur()
+    page.keyboard.press("ArrowDown")
+    selected = page.locator("#values tbody tr.selected").first
+    plain_row = page.locator("#values tbody tr.auto_ok:not(.selected)").first
+    for row in (critical, selected, plain_row):
+        param, actions = row_colours(page, row)
+        assert max(abs(a - b) for a, b in zip(param, actions)) <= 3, (row.get_attribute("class"), param, actions)
+    plain_row.hover()  # hovered row
+    param, actions = row_colours(page, plain_row)
+    assert max(abs(a - b) for a, b in zip(param, actions)) <= 3
+    page.mouse.move(0, 0)
+    page.keyboard.press("ArrowUp")  # the Critical row selected
+    selected_critical = page.locator("#values tbody tr.critical.selected")
+    assert selected_critical.count() == 1
+    param, actions = row_colours(page, selected_critical)
+    assert max(abs(a - b) for a, b in zip(param, actions)) <= 3
+    gap = table_gap(page)
+    assert abs(gap["right"]) <= 1 and gap["rowsRight"] <= 1
+    assert rows.count() > 0
