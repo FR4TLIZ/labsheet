@@ -148,6 +148,8 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
                 return JSONResponse({"detail": "Missing or invalid CSRF token."}, status_code=403)
         token = None
         session = request.headers.get("x-tour-session")
+        if session is None and request.method == "GET":
+            session = request.query_params.get("tour")  # page images and export links cannot send headers
         if session is not None and request.url.path != "/api/tour/end":
             with tour_lock:
                 active = tour["active"]
@@ -184,7 +186,7 @@ def create_app(cfg: dict, extractor_factory=None) -> FastAPI:
 
     @app.get("/static/{name}")
     def static(name: str):
-        allowed = {"app.js": "text/javascript", "app.css": "text/css"}
+        allowed = {"app.js": "text/javascript", "tour.js": "text/javascript", "app.css": "text/css"}
         if name not in allowed:
             raise HTTPException(404)
         return FileResponse(STATIC / name, media_type=allowed[name])

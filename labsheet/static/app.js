@@ -2,7 +2,8 @@
 // Review UI. Every string from documents or the model is inserted with textContent, never innerHTML.
 
 // ack: the reviewer ticked "I have checked this document against the original" (flagged documents only).
-const state = { reasonFor: null, pinned: null, csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false, ack: false, zoom: 1,
+// tour: id of the guided-tour sandbox while the tour runs (see tour.js); inflight: API calls under way.
+const state = { tour: null, inflight: 0, reasonFor: null, pinned: null, csrf: null, docs: [], doc: null, order: [], sel: 0, page: 1, editing: false, ack: false, zoom: 1,
   // The value filter stays when another document is opened, to go through e.g. only Review values.
   filter: { statuses: new Set(), query: "" },
   listFilter: { query: "", toggles: new Set() } };
@@ -34,7 +35,8 @@ function message(text, kind = "success", opts = {}) {
   const act = $("message-action");
   act.hidden = !messageAction;
   act.textContent = messageAction ? messageAction.label : "";
-  if (kind === "success") messageTimer = setTimeout(clearMessages, opts.timeout || 4000);
+  // During the guided tour nothing changes on a timer behind the person's back.
+  if (kind === "success" && !state.tour) messageTimer = setTimeout(clearMessages, opts.timeout || 4000);
 }
 function clearMessages() {
   clearTimeout(messageTimer);
@@ -47,14 +49,23 @@ function clearMessages() {
 async function api(path, options = {}) {
   const opts = { ...options, headers: { ...(options.headers || {}) } };
   if (opts.method && opts.method !== "GET") opts.headers["X-CSRF-Token"] = state.csrf;
-  const res = await fetch(path, opts);
-  if (!res.ok) {
-    let detail = res.statusText;
-    try { detail = (await res.json()).detail || detail; } catch (e) { /* not JSON */ }
-    throw new Error(detail);
+  // During the guided tour every request goes to the tour's own copy of the sample documents.
+  if (state.tour && !("X-Tour-Session" in opts.headers)) opts.headers["X-Tour-Session"] = state.tour;
+  state.inflight += 1;
+  try {
+    const res = await fetch(path, opts);
+    if (!res.ok) {
+      let detail = res.statusText;
+      try { detail = (await res.json()).detail || detail; } catch (e) { /* not JSON */ }
+      throw new Error(detail);
+    }
+    return await res.json();
+  } finally {
+    state.inflight -= 1;
   }
-  return res.json();
 }
+// Links and images cannot send headers; during the tour they name the sandbox in the query string.
+const tourQuery = (sep) => (state.tour ? `${sep}tour=${encodeURIComponent(state.tour)}` : "");
 
 // Labels shown to people; internal names (auto_ok, pdf_text, image+ocr) never appear in the UI.
 const STATUS_LABEL = { critical: "Critical", needs_review: "Review", auto_ok: "OK", confirmed: "Confirmed", corrected: "Corrected" };
@@ -316,11 +327,13 @@ $("page-scroll").addEventListener("keydown", (ev) => {
 });
 
 function showPage(n) {
-  if (state.page === n && $("page-img").dataset.doc === state.doc.id) { renderHiddenBoxes(); updatePager(); return; }
+  // The tour copy has the same document ids, so the source (real or tour) is part of the key.
+  const source = `${state.doc.id}${tourQuery("?")}`;
+  if (state.page === n && $("page-img").dataset.doc === source) { renderHiddenBoxes(); updatePager(); return; }
   state.page = n;
   const img = $("page-img");
-  img.dataset.doc = state.doc.id;
-  img.src = `/api/documents/${encodeURIComponent(state.doc.id)}/pages/${n}`;
+  img.dataset.doc = source;
+  img.src = `/api/documents/${encodeURIComponent(state.doc.id)}/pages/${n}${tourQuery("?")}`;
   renderHiddenBoxes();
   updatePager();
 }
@@ -749,7 +762,7 @@ function toggleList(open) {
 }
 $("list-toggle").addEventListener("click", (ev) => { ev.stopPropagation(); toggleList(); });
 document.addEventListener("click", (ev) => {
-  if (document.body.classList.contains("list-open") && !ev.target.closest("#sidebar, #list-toggle")) toggleList(false);
+  if (document.body.classList.contains("list-open") && !ev.target.closest("#sidebar, #list-toggle, #tour-card")) toggleList(false);
 });
 
 $("split-sidebar").addEventListener("mousedown", (ev) => startPanelDrag(ev, "sidebar"));
@@ -1429,7 +1442,7 @@ $("cmp-run").addEventListener("click", async () => {
     if (res.warnings.length) message(res.warnings.concat(notes.slice(res.warnings.length)).join(" "), "error");
     else if (notes.length) message(notes.join(" "), "info");
     if (!res.export_blocked) {
-      const q = `before=${encodeURIComponent(a)}&after=${encodeURIComponent(b)}`;
+      const q = `before=${encodeURIComponent(a)}&after=${encodeURIComponent(b)}${tourQuery("&")}`;
       $("cmp-csv").href = `/api/compare/export.csv?${q}`;
       $("cmp-xlsx").href = `/api/compare/export.xlsx?${q}`;
       for (const id of ["cmp-csv", "cmp-xlsx"]) $(id).classList.remove("disabled");
@@ -1445,8 +1458,9 @@ $("cmp-run").addEventListener("click", async () => {
   try {
     state.csrf = (await api("/api/session")).csrf_token;
     await loadList();
-    if (state.docs.length) openDoc(state.docs[0].id);
+    if (state.docs.length) await openDoc(state.docs[0].id);
   } catch (e) {
     message(sentence(e.message), "error");
   }
+  if (typeof tourAutoStart === "function") tourAutoStart();  // first visit: the guided tour (tour.js)
 })();

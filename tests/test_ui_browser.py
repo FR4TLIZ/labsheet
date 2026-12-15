@@ -114,8 +114,33 @@ def live(synthetic, tmp_path_factory):
     thread.join(timeout=5)
 
 
+# These tests are about the review screen, so the guided tour is marked as seen and never starts.
+TOUR_SEEN = "try { localStorage.setItem('labsheet_tour_done', '1'); } catch (e) {}"
+
+
+class TourSeenBrowser:
+    """The Playwright browser, with the tour flag set in every new page and context."""
+
+    def __init__(self, browser):
+        self._browser = browser
+
+    def new_context(self, **kwargs):
+        context = self._browser.new_context(**kwargs)
+        context.add_init_script(TOUR_SEEN)
+        return context
+
+    def new_page(self, **kwargs):
+        context = self.new_context(**kwargs)
+        page = context.new_page()
+        page.on("close", lambda _page: context.close())
+        return page
+
+    def __getattr__(self, name):
+        return getattr(self._browser, name)
+
+
 @pytest.fixture(scope="module")
-def browser():
+def chromium():
     with playwright_api.sync_playwright() as p:
         try:
             b = p.chromium.launch(executable_path=_browser_path(), headless=True)
@@ -123,6 +148,11 @@ def browser():
             pytest.skip(f"no Chromium available: {exc}")
         yield b
         b.close()
+
+
+@pytest.fixture(scope="module")
+def browser(chromium):
+    return TourSeenBrowser(chromium)
 
 
 def open_doc(browser, live, which: str, width: int = 1440, height: int = 900, zoom: float = 1.0):

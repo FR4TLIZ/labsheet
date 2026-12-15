@@ -134,3 +134,14 @@ def test_leftover_sandboxes_are_removed_when_the_server_starts(cfg):
     (old / "audit.jsonl").write_text("{}\n")
     create_app(cfg)
     assert not (work / "tour").exists()
+
+
+def test_page_images_and_exports_name_the_sandbox_in_the_query(tour):
+    client, h, _work, _log = tour
+    th = start(client, h)
+    doc = next(d for d in client.get("/api/documents", headers=th).json() if d["source_file"] == "tour-two-pages.pdf")
+    assert client.get(f"/api/documents/{doc['id']}/pages/1?tour={th['X-Tour-Session']}").status_code == 200
+    assert client.get(f"/api/documents/{doc['id']}/pages/1?tour=0000000000000000").status_code == 409
+    # A POST never takes the session from the query string: it goes to the real work directory,
+    # where this document does not exist.
+    assert client.post(f"/api/documents/{doc['id']}/confirm-auto-ok?tour={th['X-Tour-Session']}", headers=h).status_code == 404

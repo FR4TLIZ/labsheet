@@ -304,3 +304,48 @@ td input:focus { outline: none; border-color: var(--header-bg); }
 #cmp-table .range-note { font-size: 11px; color: var(--text-muted); }
 #cmp-table td.note { color: var(--text-muted); font-size: 12px; }
 tr.pending td { background: var(--pending-bg); }
+
+/* ---------------------------------------------------------------- guided tour (tour.js)
+   During the tour nothing on the page reacts, except the tour card and the one control the step
+   asks for; hover effects are off too, so nothing else looks clickable. */
+#tour-btn { font-size: 12px; padding: 2px var(--s2); background: transparent; color: var(--header-text);
+  border-color: rgba(255, 255, 255, 0.6); }
+#tour-btn:disabled { opacity: 0.5; }
+body.touring * { pointer-events: none !important; }
+body.touring #tour-card, body.touring #tour-card *, body.touring .tour-allow, body.touring .tour-allow * {
+  pointer-events: auto !important; }
+body.touring .splitter:hover { background: var(--line); }
+/* The button the step asks for is shown even though hover is off. */
+body.touring #values td.c-actions .tour-allow, body.touring #values tr.tour-allow td.c-actions button { visibility: visible; }
+#tour-shade { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1000; pointer-events: none; }
+#tour-shade path { fill: var(--text); fill-opacity: 0.38; }
+.tour-ring { position: fixed; z-index: 1001; pointer-events: none; border: 2px solid var(--focus); border-radius: var(--radius);
+  transition: left 0.3s ease, top 0.3s ease, width 0.3s ease, height 0.3s ease; }
+#tour-card { position: fixed; z-index: 1002; width: min(360px, calc(100vw - 32px)); background: var(--surface); color: var(--text);
+  border: 1px solid var(--line-strong); border-radius: var(--radius); padding: var(--s4); white-space: normal;
+  transition: left 0.3s ease, top 0.3s ease; overflow-wrap: normal; word-break: normal; hyphens: manual; }
+#tour-card .tc-step { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+#tour-card h3 { margin: var(--s1) 0 var(--s2); font-size: 16px; color: var(--header-bg); }
+#tour-card p { margin: 0 0 var(--s3); line-height: 1.5; }
+#tour-card .tc-wait { margin: 0 0 var(--s3); font-size: 13px; color: var(--text); }
+#tour-card .tc-wait.look { color: var(--text-muted); }
+#tour-card .tc-wait.ok { color: var(--confirmed); font-weight: 600; }
+#tour-card .tc-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }
+#tour-card #tour-next { min-width: 112px; font-variant-numeric: tabular-nums; background: var(--header-bg);
+  border-color: var(--header-bg); color: var(--header-text); }
+#tour-card #tour-next:disabled { opacity: 0.45; cursor: default; }
+#tour-card .tc-skip { background: none; border: 0; padding: var(--s1) 0; color: var(--text-muted); font-size: 13px;
+  text-decoration: underline; }
+#tour-card button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+#tour-cursor { position: fixed; z-index: 1003; left: 50%; top: 50%; width: 26px; height: 26px; pointer-events: none;
+  transition: left 0.9s cubic-bezier(0.4, 0.1, 0.2, 1), top 0.9s cubic-bezier(0.4, 0.1, 0.2, 1); }
+#tour-cursor svg { display: block; }
+#tour-cursor .arrow { fill: var(--header-bg); stroke: var(--surface); stroke-width: 1.5; stroke-linejoin: round; }
+#tour-cursor .ring { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%;
+  border: 3px solid var(--focus); opacity: 0; }
+#tour-cursor.tap .ring { animation: tour-tap 1.6s ease-out infinite; }
+@keyframes tour-tap { 0% { transform: scale(0.4); opacity: 0.95; } 70% { transform: scale(2.2); opacity: 0; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .tour-ring, #tour-card, #tour-cursor { transition: none; }
+  #tour-cursor.tap .ring { animation: none; opacity: 0.8; }
+}

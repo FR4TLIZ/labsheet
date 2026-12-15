@@ -28,6 +28,8 @@ uv run labsheet serve                # review UI on http://127.0.0.1:8000
 The empty screen has a **Load sample documents** button: it loads the synthetic files in
 `data/examples/` with their stored extraction results, so you can try the review screen and the
 before/after sheet without an API key and without any model call.
+On the first visit a short guided tour starts by itself on a throw-away copy of these samples
+(nothing you do in it touches your documents); **How it works** in the header starts it again.
 
 To process your own files, sign in first:
 
