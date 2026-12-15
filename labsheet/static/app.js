@@ -422,7 +422,8 @@ function renderTable() {
     tr.append(paramCell(disp.name, disp.in_dictionary ? disp.raw_name : "not in dictionary"));
     tr.append(cell(m.value_raw, "num c-printed"));
     tr.append(cell(disp.unit || "", "c-unit"));
-    tr.append(cell(m.value_canonical !== null ? `${num(m.value_canonical, disp.decimals)} ${disp.canonical_unit || ""}` : "", "num c-canonical"));
+    // A non-breaking space keeps the number with its unit; the unit may break only after a slash.
+    tr.append(cell(m.value_canonical !== null ? `${num(m.value_canonical, disp.decimals)}\u00a0${disp.canonical_unit || ""}`.trim() : "", "num c-canonical"));
     tr.append(cell(disp.reference, "c-ref"));
     // Undo sits in the row itself (shown for the selected row and on hover).
     const actions = el("td", undefined, "c-actions");
@@ -516,15 +517,29 @@ const colMin = (key) => (key === "c-status" ? state.statusWidth || COL_MIN : COL
 const DEFAULT_COL = { "c-printed": 84, "c-unit": 84, "c-canonical": 116, "c-ref": 76 };
 const PARAM_ROOM = PARAM_MIN + 4;
 const ACTIONS_W = 60;  // the Undo column  // the 3px status bar of the row takes a little of the table width
-const colWidth = (key) => (key === "c-status"
-  ? Math.max(state.statusWidth || COL_MIN, state.layout.cols[key] || 0)
-  : Math.max(COL_MIN, state.layout.cols[key] || DEFAULT_COL[key]));
+// Canonical is by default as wide as its widest value on one line, so it does not wrap while
+// Reference and Unit can still make room.
+function canonicalNatural() {
+  let widest = 0;
+  for (const td of document.querySelectorAll("#values tbody tr[data-pos]:not([hidden]) td.c-canonical")) {
+    if (td.textContent) widest = Math.max(widest, naturalWidth(td));
+  }
+  const th = document.querySelector("#values th.c-canonical");
+  return Math.max(widest, th ? naturalWidth(th) : 0);
+}
+
+const colWidth = (key) => {
+  if (key === "c-status") return Math.max(state.statusWidth || COL_MIN, state.layout.cols[key] || 0);
+  if (key === "c-canonical" && !state.layout.cols[key]) return Math.max(DEFAULT_COL[key], state.canonicalNatural || 0);
+  return Math.max(COL_MIN, state.layout.cols[key] || DEFAULT_COL[key]);
+};
 
 // Decide which columns fit and set every width explicitly. Parameter keeps at least PARAM_MIN:
 // Reference is dropped first, then Unit (the unit is still shown in Canonical), and only then are
 // the other columns narrowed.
-function applyColumns() {
+function applyColumns(remeasure = true) {
   const table = $("values");
+  if (remeasure) state.canonicalNatural = canonicalNatural();
   const panel = $("panel");
   const pcs = getComputedStyle(panel);
   const available = panel.clientWidth - parseFloat(pcs.paddingLeft) - parseFloat(pcs.paddingRight);
@@ -1068,7 +1083,7 @@ const signed = (s) => (s && !s.startsWith("-") && Number(s) !== 0 ? `+${s}` : s)
 function sheetValue(value, inRange, r) {
   const td = el("td", undefined, "num");
   if (value === null) return td;
-  td.append(el("div", `${num(value, r.decimals)} ${r.unit_display || ""}`.trim()));
+  td.append(el("div", `${num(value, r.decimals)}\u00a0${r.unit_display || ""}`.trim()));
   if (inRange === false) td.append(el("div", "out of range", "range-note"));
   return td;
 }

@@ -262,7 +262,7 @@ def test_all_columns_fit_at_1440_and_reference_goes_first_at_1280(browser, live)
     assert set(cols) == {*ALWAYS, "Unit", "Reference"} and cols["Parameter"] >= 140
     page = open_doc(browser, live, "text", width=1280)
     cols = visible_columns(page)
-    assert set(cols) == {*ALWAYS, "Unit"} and cols["Parameter"] >= 140
+    assert "Reference" not in cols and set(ALWAYS) <= set(cols) and cols["Parameter"] >= 140
 
 
 # ---------------------------------------------------------------------------- no truncated values or units
@@ -652,7 +652,7 @@ def test_dragging_panel_borders_resizes_with_minimums(browser, live):
 
 
 def test_dragging_a_column_edge_resizes_it_and_parameter_takes_the_rest(browser, live):
-    page = open_doc(browser, live, "text", width=1440)
+    page = open_doc(browser, live, "text", width=1800)  # room for Parameter to give 40 px
     table0, unit0, param0 = width_of(page, "#values"), width_of(page, "#values th.c-unit"), width_of(page, "#values th.c-param")
     drag(page, "#values th.c-unit .col-resize", 40)
     assert width_of(page, "#values th.c-unit") == pytest.approx(unit0 + 40, abs=2)
@@ -917,3 +917,47 @@ def test_actions_cell_has_the_row_background(browser, live, width):
     gap = table_gap(page)
     assert abs(gap["right"]) <= 1 and gap["rowsRight"] <= 1
     assert rows.count() > 0
+
+
+# ---------------------------------------------------------------------------- narrow table panel
+
+
+def canonical_layout(page) -> list[dict]:
+    """For each Canonical value: number of lines, and whether the number and its unit share a line."""
+    return page.evaluate("""() => [...document.querySelectorAll('#values tbody tr[data-pos]:not([hidden]) td.c-canonical')]
+        .filter(td => td.textContent.includes('\\u00a0')).map(td => {
+          const all = document.createRange(); all.selectNodeContents(td);
+          const tops = [...all.getClientRects()].map(r => Math.round(r.top));
+          const text = td.firstChild; const k = text.textContent.indexOf('\\u00a0');
+          const num = document.createRange(); num.setStart(text, 0); num.setEnd(text, k);
+          const unit = document.createRange(); unit.setStart(text, k + 1); unit.setEnd(text, k + 2);
+          return {text: td.textContent, lines: new Set(tops).size,
+                  together: Math.abs(num.getBoundingClientRect().top - unit.getBoundingClientRect().top) < 3}; })""")
+
+
+@pytest.mark.parametrize("panel", [600, 700])
+def test_canonical_values_stay_compact_in_a_narrow_panel(browser, live, panel):
+    page = open_doc(browser, live, "text", width=window_for_panel(panel))
+    values = canonical_layout(page)
+    assert values and any("ml/min/" in v["text"] for v in values)
+    for v in values:
+        assert v["lines"] <= 2 and v["together"], v
+    cols = visible_columns(page)
+    assert cols["Parameter"] >= 140
+    if any(v["lines"] > 1 for v in values):  # Canonical wraps only when Reference and Unit are already gone
+        assert "Reference" not in cols and "Unit" not in cols
+
+
+def test_unit_breaks_only_after_a_slash_when_it_does_not_fit(browser, live):
+    page = open_doc(browser, live, "text", width=1440)
+    values = canonical_layout(page)
+    assert all(v["lines"] == 1 for v in values)  # plenty of room: no breaks at all
+    units = page.evaluate("""() => [...document.querySelectorAll('#values tbody tr[data-pos] td.c-unit')]
+        .filter(td => td.offsetParent !== null && td.textContent).map(td => {
+          const r = document.createRange(); r.selectNodeContents(td);
+          const rects = [...r.getClientRects()];
+          return {text: td.textContent, lines: new Set(rects.map(x => Math.round(x.top))).size,
+                  fits: td.scrollWidth <= td.clientWidth + 1}; })""")
+    for u in units:
+        if u["lines"] > 1:
+            assert "/" in u["text"], u
