@@ -30,6 +30,8 @@ from labsheet.pipeline import process_file
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "data" / "examples" / "tour"
 DOC_NAME = "tour-two-pages.pdf"
+# The name shown in the document list: the result comes from a script, not from a model.
+DISPLAY_NAME = "Tour sample (scripted, no model)"
 NO_MODEL = "ground-truth transcription, no model call"
 
 
@@ -94,7 +96,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         cfg["paths"] = {**cfg["paths"], "work_dir": tmp}
         passes = [PassConfig("primary", NO_MODEL, "primary"), PassConfig("secondary", NO_MODEL, "alternate")]
-        doc = process_file(OUT / DOC_NAME, cfg, TruthTranscriber(truth, misread), passes)
+        doc = process_file(OUT / DOC_NAME, cfg, TruthTranscriber(truth, misread), passes, display_name=DISPLAY_NAME)
         dest = OUT / "results" / doc.id
         dest.mkdir()
         shutil.copyfile(Path(tmp) / doc.id / "document.json", dest / "document.json")

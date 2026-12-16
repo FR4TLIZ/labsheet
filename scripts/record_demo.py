@@ -31,6 +31,7 @@ from labsheet.server import create_app  # noqa: E402
 
 WIDTH, HEIGHT = 1440, 900
 GIF = ROOT / "docs" / "demo.gif"
+TOUR_SAMPLE = "Tour sample (scripted, no model)"  # data/examples/tour, made by a script
 TOUR_SEEN = "try { localStorage.setItem('labsheet_tour_done', '1'); } catch (e) {}"
 
 # A visible mouse pointer for the recording: an arrow that follows the mouse and a ring on each click.
@@ -133,10 +134,10 @@ def scenario(d: Director, downloads: Path) -> None:
     page.wait_for_selector("#load-samples", state="visible")
     d.wait(900)
     d.click("#load-samples", pause=1200)
-    page.wait_for_selector(doc_item("tour-two-pages.pdf"))
+    page.wait_for_selector(doc_item(TOUR_SAMPLE))
 
     # A report with Review and Critical values: click the Review row, then zoom to the value.
-    open_doc(d, "tour-two-pages.pdf", pause=1100)
+    open_doc(d, TOUR_SAMPLE, pause=1100)
     d.click(row("Body weight"), pause=1200)
     d.click("#zoom-value", pause=1500)
     d.click("#zoom-fit", pause=500)

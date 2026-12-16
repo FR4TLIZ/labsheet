@@ -9,7 +9,7 @@ const TOUR_FLAG = "labsheet_tour_done";
 const TOUR_MIN_WIDTH = 900;  // CSS px; below this the tour does not start
 
 const tour = (() => {
-  const TOUR_DOC = "tour-two-pages.pdf";  // two pages, Review and Critical values (data/examples/tour)
+  const TOUR_DOC = "Tour sample (scripted, no model)";  // two pages, Review and Critical values (data/examples/tour)
   const INJECTION_DOC = "doc005.jpg";  // a sample photo with hidden instructions for the model
   const BEFORE_DOC = "doc001.pdf", AFTER_DOC = "doc006.pdf";  // the same synthetic patient, two dates
   const CORE = 9;
@@ -555,7 +555,9 @@ const tour = (() => {
       toggleList(false);
       resetFilters();
       await loadList();
-      if (state.docs.length) await openDoc(state.docs[0].id);  // an ordinary starting point
+      // An ordinary starting point: any report but the one step 2 asks to open.
+      const first = state.docs.find((d) => d.source_file !== TOUR_DOC) || state.docs[0];
+      if (first) await openDoc(first.id);
     } catch (e) {
       starting = false;
       removeUi();

@@ -265,6 +265,8 @@ def act(page, h: str) -> None:
         assert card(page)["disabled"]
         click_allowed(page, "tr.tour-allow td.c-actions .confirm")
     else:
+        if h == "Lab reports":  # the report to open is not open yet, so opening it shows something
+            assert page.inner_text("#doc-head .doc-title") != "Tour sample (scripted, no model)"
         click_allowed(page)
     if h in ("Lab reports", "Needs review", "Hidden instructions", "Before and after"):
         page.wait_for_timeout(150)

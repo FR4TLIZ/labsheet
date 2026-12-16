@@ -106,6 +106,8 @@ photos and 15 scans; 7 contain prompt injections; 4 are malicious files). Report
 - The full run of all three configurations cost 11.79 PLN; passes shared between configurations
   are cached and paid once.
 - Synthetic documents are cleaner than real scans, so treat these numbers as an upper bound.
+- The "Tour sample (scripted, no model)" report in `data/examples/tour/` is not part of the
+  evaluation: its values come from a script, and `labsheet eval` reads only `data/synthetic/`.
 
 ## How I handle uncertainty
 

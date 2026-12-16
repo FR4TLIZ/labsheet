@@ -9,6 +9,8 @@ from fastapi.testclient import TestClient
 from labsheet import audit
 from labsheet.server import SAMPLES, TOUR_SAMPLES, create_app
 
+TOUR_SAMPLE = "Tour sample (scripted, no model)"
+
 
 def snapshot(*roots: Path) -> dict[str, str]:
     """Every file under the roots with its SHA-256, to prove they did not change."""
@@ -70,7 +72,7 @@ def test_tour_sees_only_its_own_copy_of_the_samples(tour):
     assert real == []  # the real work directory has no documents
     names = {d["source_file"] for d in sandbox}
     expected = {p.parent.name for p in SAMPLES.glob("*/document.json")} | {p.parent.name for p in TOUR_SAMPLES.glob("*/document.json")}
-    assert {d["id"] for d in sandbox} == expected and "tour-two-pages.pdf" in names
+    assert {d["id"] for d in sandbox} == expected and TOUR_SAMPLE in names
     # The response never says where the copy is stored.
     r = client.post("/api/tour/start", headers=h)
     assert set(r.json()) == {"id"} and "/" not in r.json()["id"]
@@ -113,7 +115,7 @@ def test_end_removes_the_sandbox_and_the_old_session_is_refused(tour):
 def test_page_images_come_from_the_sandbox(tour):
     client, h, _work, _log = tour
     th = start(client, h)
-    doc = next(d for d in client.get("/api/documents", headers=th).json() if d["source_file"] == "tour-two-pages.pdf")
+    doc = next(d for d in client.get("/api/documents", headers=th).json() if d["source_file"] == TOUR_SAMPLE)
     assert client.get(f"/api/documents/{doc['id']}/pages/2", headers=th).status_code == 200
     assert client.get(f"/api/documents/{doc['id']}/pages/2").status_code == 404  # not in the real work directory
 
@@ -139,7 +141,7 @@ def test_leftover_sandboxes_are_removed_when_the_server_starts(cfg):
 def test_page_images_and_exports_name_the_sandbox_in_the_query(tour):
     client, h, _work, _log = tour
     th = start(client, h)
-    doc = next(d for d in client.get("/api/documents", headers=th).json() if d["source_file"] == "tour-two-pages.pdf")
+    doc = next(d for d in client.get("/api/documents", headers=th).json() if d["source_file"] == TOUR_SAMPLE)
     assert client.get(f"/api/documents/{doc['id']}/pages/1?tour={th['X-Tour-Session']}").status_code == 200
     assert client.get(f"/api/documents/{doc['id']}/pages/1?tour=0000000000000000").status_code == 409
     # A POST never takes the session from the query string: it goes to the real work directory,
@@ -156,3 +158,20 @@ def test_end_without_the_csrf_token_is_refused_and_keeps_the_sandbox(tour):
     assert (work / "tour").is_dir() and client.get("/api/documents", headers=th).status_code == 200
     assert client.post("/api/tour/end", headers=th).status_code == 200
     assert not (work / "tour").exists()
+
+
+def test_the_tour_sample_is_never_part_of_the_evaluation(cfg):
+    """labsheet eval reads only the *.truth.json files directly in its dataset folder, and the tour
+    sample lives in data/examples/tour/ (its values come from a script, not from a model)."""
+    from labsheet.generate import load_truths
+    from tests.conftest import ROOT
+
+    tour_truth = ROOT / "data" / "examples" / "tour" / "tour-two-pages.truth.json"
+    assert tour_truth.is_file()
+    for folder in (ROOT / cfg["paths"]["synthetic_dir"], ROOT / "data" / "examples"):
+        assert all(t.source_file != "tour-two-pages.pdf" for t in load_truths(folder))
+    import json
+
+    doc = json.loads(next(TOUR_SAMPLES.glob("*/document.json")).read_text(encoding="utf-8"))
+    assert doc["source_file"] == TOUR_SAMPLE
+    assert {u["model"] for u in doc["usage"]} == {"ground-truth transcription, no model call"}
