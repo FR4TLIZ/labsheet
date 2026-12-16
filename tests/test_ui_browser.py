@@ -1494,3 +1494,67 @@ def test_footer_credit_is_visible_and_covers_nothing(browser, live, width, heigh
     assert st["visible"] and st["below"] and st["text"] == "by Kacper Powolny" and st["covered"] == [], st
     assert page.evaluate("() => getComputedStyle(document.getElementById('credit')).position") != "fixed"
     assert page.errors == []
+
+
+# ---------------------------------------------------------------------------- Edit button
+
+def test_edit_button_does_what_e_does(browser, live):
+    _, docs = live
+    doc = docs["text"]
+    page = open_doc(browser, live, "text")
+    page.keyboard.press("Escape")
+    row = page.locator("#values tbody tr.auto_ok").nth(1)
+    row.hover()
+    edit = row.locator("td.c-actions button.edit")
+    assert edit.get_attribute("title") == "Edit value (E)" and edit.get_attribute("aria-label") == "Edit value"
+    assert edit.locator("svg").count() == 1 and edit.inner_text().strip() == ""  # an icon, built without HTML strings
+    pos = int(row.get_attribute("data-pos"))
+    idx = page.evaluate(f"() => state.order[{pos}]")
+    edit.click()
+    inputs = page.locator(f"#values tbody tr[data-pos='{pos}'] td input")
+    assert inputs.count() == 2 and page.evaluate("() => state.editing")  # the same editor as E
+    assert page.evaluate("() => document.activeElement.tagName") == "INPUT"
+    inputs.nth(0).fill("12,5")
+    inputs.nth(0).press("Enter")
+    page.wait_for_timeout(400)
+    assert api_statuses(page, doc.id)[idx] == "corrected"
+    corrected = page.locator(f"#values tbody tr[data-pos='{pos}'] td.c-actions")
+    assert corrected.locator("button.undo").count() == 1 and corrected.locator("button.edit").count() == 0
+    page.locator(f"#values tbody tr[data-pos='{pos}'] td.c-actions button.undo").click()  # once decided: Undo
+    page.wait_for_timeout(300)
+    assert api_statuses(page, doc.id)[idx] == "auto_ok"
+    # Edit and Confirm fit in the actions column on one line.
+    for width in (960, 1440):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.wait_for_timeout(200)
+        page.locator("#values tbody tr.auto_ok").first.hover()
+        boxes = page.evaluate("""() => [...document.querySelectorAll('#values tbody tr[data-pos]')].slice(0, 4).map((r) => {
+            const td = r.querySelector('td.c-actions').getBoundingClientRect();
+            const bs = [...r.querySelectorAll('td.c-actions button')].map((b) => b.getBoundingClientRect());
+            return {ok: bs.every((b) => b.left >= td.left - 0.5 && b.right <= td.right + 0.5 && Math.abs(b.top - bs[0].top) < 2),
+                    td: [td.left, td.right], buttons: bs.map((b) => [b.left, b.right, b.top]), cls: r.className};
+        })""")
+        assert all(b["ok"] for b in boxes), (width, boxes)
+    assert page.errors == []
+
+
+def test_edit_button_on_a_critical_value_still_needs_a_reason(browser, live):
+    _, docs = live
+    page = open_doc(browser, live, "mixed")
+    select_critical(page)
+    idx = critical_index(page)
+    page.locator("#values tbody tr.selected td.c-actions button.edit").click()
+    page.fill("#values tr.selected td input >> nth=0", "1,2")
+    page.press("#values tr.selected td input >> nth=0", "Enter")
+    assert page.is_visible("#critical-reason")
+    assert page.inner_text(".reason-editor label") == "Reason for correcting this Critical value"
+    assert page.locator(".reason-editor .primary-small").is_disabled()  # no reason, no correction
+    assert api_statuses(page, docs["mixed"].id)[idx] == "critical"
+    page.click(".reason-editor .quick:text-is('Checked against original document')")
+    page.click(".reason-editor .primary-small")
+    page.wait_for_timeout(400)
+    assert api_statuses(page, docs["mixed"].id)[idx] == "corrected"
+    page.keyboard.press("u")  # back to the extracted value for the other tests
+    page.wait_for_timeout(300)
+    assert api_statuses(page, docs["mixed"].id)[idx] == "critical"
+    assert page.errors == []

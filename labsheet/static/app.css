@@ -275,12 +275,14 @@ td.status .pill { margin-right: 0; }
 #values .reason-body { display: flex; align-items: flex-start; gap: var(--s3); }
 /* Every cell, including the actions column, paints the row's background (selected, Critical). */
 #values tbody tr > td { background: inherit; }
-#values td.c-actions { text-align: right; padding-left: 0; }
+#values td.c-actions { text-align: right; padding-left: 0; white-space: nowrap; }
+#values td.c-actions button { vertical-align: middle; }
 #values td.c-actions .undo { visibility: hidden; font-size: 12px; padding: 0 var(--s2); color: var(--text); }
 #values td.c-actions .confirm { visibility: hidden; display: inline-flex; align-items: center; justify-content: center;
   padding: 0 var(--s1); min-width: 24px; color: var(--confirmed); }
-#values tbody tr.selected td.c-actions .undo, #values tbody tr:hover td.c-actions .undo,
-#values tbody tr.selected td.c-actions .confirm, #values tbody tr:hover td.c-actions .confirm { visibility: visible; }
+#values td.c-actions .edit { visibility: hidden; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 var(--s1); min-width: 24px; margin-right: 2px; color: var(--text-muted); }
+#values tbody tr.selected td.c-actions button, #values tbody tr:hover td.c-actions button { visibility: visible; }
 #values tbody tr:focus { outline: none; }
 /* Reason for a Critical value, inline under the row */
 #values .review-note { color: var(--text); list-style: none; margin-left: calc(-1 * var(--s4)); }

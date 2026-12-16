@@ -470,9 +470,22 @@ function renderTable() {
     // A non-breaking space keeps the number with its unit; the unit may break only after a slash.
     tr.append(cell(m.value_canonical !== null ? `${num(m.value_canonical, disp.decimals)}\u00a0${disp.canonical_unit || ""}`.trim() : "", "num c-canonical"));
     tr.append(cell(disp.reference, "c-ref"));
-    // Undo sits in the row itself (shown for the selected row and on hover).
+    // Edit and Confirm, or Undo once a person has decided, sit in the row itself (shown for the
+    // selected row and on hover). A reviewed value can still be edited with E.
     const actions = el("td", undefined, "c-actions");
     tr.tabIndex = -1;  // focus returns here after the reason field is cancelled
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "edit";
+    edit.title = "Edit value (E)";
+    edit.setAttribute("aria-label", "Edit value");
+    edit.append(pencilIcon());
+    edit.addEventListener("click", (ev) => {  // the same as E, so a Critical value still needs a reason
+      ev.stopPropagation();
+      if (state.editing) return;
+      select(pos, { scroll: false });
+      startEdit();
+    });
     if (!["confirmed", "corrected"].includes(m.status)) {
       const ok = document.createElement("button");
       ok.type = "button";
@@ -485,7 +498,7 @@ function renderTable() {
         select(pos, { scroll: false });
         toggleSelected().catch((e) => message(sentence(e.message), "error"));
       });
-      actions.append(ok);
+      actions.append(edit, ok);
     } else {
       const undo = el("button", "Undo", "undo");
       undo.type = "button";
@@ -587,7 +600,7 @@ const colMin = (key) => (key === "c-status" ? state.statusWidth || COL_MIN : COL
 
 const DEFAULT_COL = { "c-printed": 84, "c-unit": 84, "c-canonical": 116, "c-ref": 76 };
 const PARAM_ROOM = PARAM_MIN + 4;
-const ACTIONS_W = 60;  // the Undo column  // the 3px status bar of the row takes a little of the table width
+const ACTIONS_W = 60;  // the actions column: Edit and Confirm, or Undo  // the 3px status bar of the row takes a little of the table width
 // Canonical is by default as wide as its widest value on one line, so it does not wrap while
 // Reference and Unit can still make room.
 function canonicalNatural() {
@@ -916,6 +929,20 @@ function checkIcon() {
   const path = document.createElementNS(ns, "path");
   for (const [k, v] of Object.entries({ d: "M2.5 7.5 5.5 10.5 11.5 3.5", fill: "none", stroke: "currentColor",
     "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round" })) path.setAttribute(k, v);
+  svg.append(path);
+  return svg;
+}
+
+// A pencil icon for Edit, built the same way.
+function pencilIcon() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  for (const [k, v] of Object.entries({ width: "14", height: "14", viewBox: "0 0 14 14", "aria-hidden": "true", focusable: "false" })) {
+    svg.setAttribute(k, v);
+  }
+  const path = document.createElementNS(ns, "path");
+  for (const [k, v] of Object.entries({ d: "M2.5 11.5 3 9 9.5 2.5 11.5 4.5 5 11Z M8.3 3.7 10.3 5.7", fill: "none",
+    stroke: "currentColor", "stroke-width": "1.4", "stroke-linecap": "round", "stroke-linejoin": "round" })) path.setAttribute(k, v);
   svg.append(path);
   return svg;
 }
