@@ -541,3 +541,24 @@ def test_tour_script_builds_the_page_without_html_strings(server):
 
     js = urllib.request.urlopen(server["url"] + "static/tour.js").read().decode()
     assert ".innerHTML" not in js and "insertAdjacentHTML" not in js and "eval(" not in js and "outerHTML" not in js
+
+
+def test_closing_the_page_during_the_tour_removes_the_sandbox(chromium, server):
+    """On pagehide the page sends POST /api/tour/end with keepalive and the X-CSRF-Token header."""
+    real = snapshot(server["work"], server["audit"])
+    context, page = new_page(chromium, server, 1440, 900, seen=True)
+    try:
+        page.click("#tour-btn")
+        page.wait_for_selector("#tour-card h3")
+        assert (server["work"] / "tour").is_dir()
+        page.close(run_before_unload=True)
+        for _ in range(100):
+            if not (server["work"] / "tour").exists():
+                break
+            time.sleep(0.05)
+        # The server removes the sandbox only for a request with the right X-CSRF-Token (tested in
+        # test_tour_sandbox.py), so the request sent on pagehide carried it.
+        assert not (server["work"] / "tour").exists()
+        assert snapshot(server["work"], server["audit"]) == real
+    finally:
+        context.close()

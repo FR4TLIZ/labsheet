@@ -145,3 +145,14 @@ def test_page_images_and_exports_name_the_sandbox_in_the_query(tour):
     # A POST never takes the session from the query string: it goes to the real work directory,
     # where this document does not exist.
     assert client.post(f"/api/documents/{doc['id']}/confirm-auto-ok?tour={th['X-Tour-Session']}", headers=h).status_code == 404
+
+
+def test_end_without_the_csrf_token_is_refused_and_keeps_the_sandbox(tour):
+    client, h, work, _log = tour
+    th = start(client, h)
+    session = {"X-Tour-Session": th["X-Tour-Session"]}
+    assert client.post("/api/tour/end", headers=session).status_code == 403
+    assert client.post("/api/tour/end", headers={**session, "X-CSRF-Token": "wrong"}).status_code == 403
+    assert (work / "tour").is_dir() and client.get("/api/documents", headers=th).status_code == 200
+    assert client.post("/api/tour/end", headers=th).status_code == 200
+    assert not (work / "tour").exists()
