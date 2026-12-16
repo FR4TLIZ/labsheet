@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LabSheet - review</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+<script src="/static/tour.js" defer></script>
+</head>
+<body>
+<header>
+  <span class="brand">LabSheet</span>
+  <span class="author">by <a class="author-name" href="https://github.com/FR4TLIZ" target="_blank" rel="noopener noreferrer">Kacper Powolny</a><a class="linkedin" href="https://www.linkedin.com/in/kacper-powolny-1618b4390/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="1" y="1" width="14" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="5" cy="5" r="1" fill="currentColor"/><path d="M5 7.2v4.3M8 11.5V7.2m0 2.1c0-1.3.9-2.1 1.9-2.1s1.7.7 1.7 2v2.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a></span>
+  <button id="tour-btn" type="button">How it works</button>
+  <span class="sub">lab results review (synthetic data, no medical interpretation)</span>
+  <button id="list-toggle" type="button" aria-expanded="false" aria-controls="sidebar">Documents</button>
+  <span class="spacer"></span>
+  <label class="button" id="upload-label">Upload PDF / photo<input type="file" id="upload" accept=".pdf,.png,.jpg,.jpeg" hidden></label>
+  <button id="compare-open" type="button">Before / after</button>
+</header>
+<div id="messages" role="status" aria-live="polite" hidden>
+  <span id="message-text"></span>
+  <button id="message-action" type="button" hidden></button>
+  <button id="message-close" type="button" hidden>Close</button>
+</div>
+<main>
+  <nav id="sidebar">
+    <div id="list-filters" class="filters">
+      <input id="doc-search" type="search" placeholder="Search files and labs" aria-label="Search documents">
+      <div id="doc-toggles" class="toggles" role="group" aria-label="Filter documents"></div>
+    </div>
+    <ul id="doc-list"></ul>
+    <div id="list-empty" hidden>
+      <span>No documents match the filter.</span>
+      <button id="list-clear" type="button">Clear filters</button>
+    </div>
+  </nav>
+  <div class="splitter" id="split-sidebar" role="separator" aria-orientation="vertical" title="Drag to resize"></div>
+  <section id="empty" hidden>
+    <div class="empty-card">
+      <h2>No documents yet</h2>
+      <p>Upload a lab report as a PDF, a scan or a phone photo. LabSheet reads the values, checks each one,
+        and shows you only what needs a look.</p>
+      <p>To try it without an API key, load the synthetic sample documents. They come with stored extraction
+        results, so nothing is sent to the model.</p>
+      <div class="empty-actions">
+        <label class="button primary" for="upload">Upload PDF or photo</label>
+        <button id="load-samples" type="button">Load sample documents</button>
+      </div>
+    </div>
+  </section>
+  <section id="viewer" hidden>
+    <div id="page-wrap">
+      <div id="fs-bar" aria-live="polite"></div>
+      <div id="page-tools">
+        <div id="page-nav" class="pager" hidden>
+          <button id="page-prev" type="button" aria-label="Previous page" title="Previous page">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <input id="page-input" type="text" inputmode="numeric" autocomplete="off" aria-label="Page number" title="Type a page number and press Enter">
+          <span id="page-count">/ 1</span>
+          <button id="page-next" type="button" aria-label="Next page" title="Next page">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M4.5 2.5 8 6 4.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+        <div class="tool-group zoom-group" role="group" aria-label="Zoom">
+          <button id="zoom-out" type="button" title="Zoom out (-)" aria-label="Zoom out">−</button>
+          <span id="zoom-level" aria-live="polite">100%</span>
+          <button id="zoom-in" type="button" title="Zoom in (+)" aria-label="Zoom in">+</button>
+          <button id="zoom-fit" type="button" title="Fit to panel width (0)">Fit</button>
+        </div>
+        <div class="tool-group view-group" role="group" aria-label="View">
+          <button id="zoom-value" type="button" title="Zoom to the selected value (Z)" aria-label="Zoom to value">
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.2 9.2 12.5 12.5M6 4v4M4 6h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <span class="label">Zoom to value</span>
+          </button>
+          <button id="fullscreen" type="button" title="Show the page on the whole window (F)" aria-label="Full screen">
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M1.5 5V1.5H5M9 1.5h3.5V5M12.5 9v3.5H9M5 12.5H1.5V9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="label">Full screen</span>
+          </button>
+        </div>
+      </div>
+      <div id="page-scroll" tabindex="0" aria-label="Document page preview">
+        <div id="page">
+          <img id="page-img" alt="Document page" draggable="false">
+          <div id="bbox"></div>
+          <div id="hidden-boxes"></div>
+        </div>
+      </div>
+    </div>
+    <div class="splitter" id="split-page" role="separator" aria-orientation="vertical" title="Drag to resize"></div>
+    <div id="panel">
+      <div id="panel-head">
+        <div id="doc-head"></div>
+        <div id="head-tools">
+          <button id="shortcuts-toggle" type="button" aria-expanded="false" aria-controls="keys">Shortcuts</button>
+          <button id="reset-layout" type="button">Reset layout</button>
+          <div id="keys" role="dialog" aria-label="Keyboard shortcuts" hidden>
+            <ul>
+              <li><kbd>↑</kbd><kbd>↓</kbd> move between values</li>
+              <li><kbd>Enter</kbd> confirm the selected value, Enter again to undo</li>
+              <li><kbd>E</kbd> edit</li>
+              <li><kbd>U</kbd> undo</li>
+              <li><kbd>A</kbd> <span id="key-a">confirm visible OK values</span></li>
+              <li><kbd>/</kbd> search</li>
+              <li><kbd>Esc</kbd> cancel edit or clear filters</li>
+              <li><kbd>+</kbd><kbd>-</kbd> zoom, <kbd>0</kbd> fit, <kbd>Z</kbd> zoom to value</li>
+              <li><kbd>F</kbd> full-screen page, <kbd>Esc</kbd> back</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div id="doc-flags"></div>
+      <div id="value-filters" class="filters">
+        <div id="status-filters" class="toggles" role="group" aria-label="Filter by status"></div>
+        <input id="value-search" type="search" placeholder="Search parameters (/)" aria-label="Search parameters">
+        <button id="bulk-confirm" type="button"></button>
+      </div>
+      <table id="values">
+        <thead><tr><th class="c-status">Status</th><th class="c-param">Parameter</th><th class="c-printed num">As printed</th><th class="c-unit">Unit</th><th class="c-canonical num">Canonical</th><th class="c-ref">Reference</th><th class="c-actions" aria-label="Actions"></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div id="filter-empty" hidden>
+        <span>No values match the filter.</span>
+        <button id="filter-clear" type="button">Clear filters</button>
+      </div>
+    </div>
+  </section>
+  <section id="compare" hidden>
+    <div class="compare-controls">
+      <label>Before <select id="cmp-a"></select></label>
+      <label>After <select id="cmp-b"></select></label>
+      <button id="cmp-run" type="button">Compare</button>
+      <span class="spacer"></span>
+      <a id="cmp-csv" class="button disabled" href="#">Export CSV</a>
+      <a id="cmp-xlsx" class="button disabled" href="#">Export XLSX</a>
+      <button id="compare-close" type="button">Close</button>
+    </div>
+    <table id="cmp-table">
+      <thead><tr><th>Parameter</th><th class="num">Before</th><th class="num">After</th><th class="num">Change</th><th class="num">Change %</th><th>Note</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+</main>
+<footer id="credit"><span class="credit">by <a class="author-name" href="https://github.com/FR4TLIZ" target="_blank" rel="noopener noreferrer">Kacper Powolny</a><a class="linkedin" href="https://www.linkedin.com/in/kacper-powolny-1618b4390/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="1" y="1" width="14" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="5" cy="5" r="1" fill="currentColor"/><path d="M5 7.2v4.3M8 11.5V7.2m0 2.1c0-1.3.9-2.1 1.9-2.1s1.7.7 1.7 2v2.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a></span></footer>
+</body>
+</html>

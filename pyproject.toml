@@ -1,0 +1,40 @@
+[project]
+name = "labsheet"
+version = "0.1.0"
+description = "Extract lab test results from PDFs and photos into a before/after sheet, with uncertainty flags and human review."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "anthropic>=2.21.0",
+    "fastapi>=0.168.1",
+    "numpy>=2.5.5",
+    "opencv-python-headless>=5.1.0.95",
+    "openpyxl>=3.1.5",
+    "pdfplumber>=0.11.11",
+    "pillow>=13.0.0",
+    "pydantic>=2.14.4",
+    "pypdfium2>=5.15.2",
+    "pyyaml>=6.0",
+    "uvicorn>=0.57.0",
+    "weasyprint>=70.0",
+]
+
+[project.scripts]
+labsheet = "labsheet.cli:main"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "playwright>=1.66.0",
+    "pytest>=8.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

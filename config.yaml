@@ -1,0 +1,64 @@
+# labsheet configuration. No secrets here: authentication uses the anthropic SDK defaults
+# (`ant auth login`, or the ANTHROPIC_API_KEY environment variable).
+
+# Model names live only in this file, never in code.
+# Each configuration has two independent extraction passes; a disagreement between them flags the
+# value (DISAGREE). Different models make the passes more independent than one model with two prompts.
+# `labsheet eval --configs a,b,c` compares configurations; passes with the same model, prompt and
+# effort are shared between configurations through the local cache, so they are paid for once.
+extraction:
+  default: opus_sonnet
+  configs:
+    opus_sonnet:
+      passes:
+        - {name: primary, model: claude-opus-5-5, prompt: primary, effort: low}
+        - {name: secondary, model: claude-sonnet-5-5, prompt: alternate, effort: low}
+    opus_opus:
+      passes:
+        - {name: primary, model: claude-opus-5-5, prompt: primary, effort: low}
+        - {name: secondary, model: claude-opus-5-5, prompt: alternate, effort: low}
+    sonnet_haiku:
+      passes:
+        - {name: primary, model: claude-sonnet-5-5, prompt: alternate, effort: low}
+        - {name: secondary, model: claude-haiku-5-5, prompt: primary, effort: low}
+
+# USD per million tokens, used to report cost per document.
+pricing_usd_per_mtok:
+  claude-opus-5-5:
+    input: 4.00
+    output: 20.00
+  claude-sonnet-5-5:
+    input: 2.00
+    output: 10.00
+  claude-haiku-5-5:
+    input: 0.10
+    output: 0.50
+
+usd_to_pln: 3.65  # set to the current exchange rate before reporting costs
+
+# API cost and abuse limits per run; the run stops with a message when exceeded.
+limits:
+  max_api_calls: 400
+  max_cost_pln: 20.0
+
+# Input file limits (untrusted files).
+input:
+  max_file_mb: 20
+  max_pages: 20
+  max_image_pixels: 40000000
+  processing_timeout_s: 120
+  max_memory_mb: 3072  # address-space limit of the parser worker process
+
+ocr:
+  language: pol
+  min_confidence: 70  # mean word confidence (0-100) below this -> LOW_OCR_CONFIDENCE
+
+server:
+  host: 127.0.0.1
+  port: 8000
+
+paths:
+  synthetic_dir: data/synthetic
+  work_dir: data/work
+  reports_dir: reports
+  audit_log: audit.jsonl

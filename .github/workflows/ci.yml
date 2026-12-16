@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: System packages (Tesseract with Polish data, Pango for WeasyPrint)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-pol \
+            libpango-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core fonts-liberation
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.15"
+      - name: Browser for the UI tests
+        run: uv run --frozen playwright install --with-deps chromium
+      - name: Tests (no API calls; the model is replaced by fakes)
+        run: uv run --frozen pytest -q
+      - name: Dependency audit
+        run: |
+          uv export --frozen --no-hashes --no-dev --no-emit-project > requirements-audit.txt
+          uvx pip-audit -r requirements-audit.txt
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
